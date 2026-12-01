@@ -1,4 +1,4 @@
-# best-move. — Daily Chess Column (v0.6)
+# best-move. — Daily Chess Column (v0.7)
 
 Five shared, timed daily positions; one decision per position. Compare your move against canonical Stockfish rankings and the actual community distribution. Solo practice and unlimited practice use a disjoint position pool and default to a 25-second clock; untimed practice is separate. Guests can play; accounts retain history and appear on the daily leaderboard.
 
@@ -59,3 +59,7 @@ Default daily and practice clock: 25 seconds. Untimed practice does not expose d
 ## v0.6: The daily chess club
 
 A themed lightweight title screen, prominent daily action, progress marks, UTC reset countdown, streak, direct untimed mode, optional sound and ambient motion, and a proper settings dialog. The board retains its square nodes and piece images during selection and previews. The existing everyday bank is unchanged: no new import is needed for this upgrade. Read [the design research and validation plan](docs/DESIGN_RESEARCH.md). Browser smoke tests check fixed geometry, piece DOM identity and settings across desktop, mobile portrait and landscape.
+
+## v0.7 — Board-centered opening
+
+The homepage now has a real square CSS board with licensed SVG pieces arranged around it. The first new position flies into place, followed by a continuous uniform zoom to the fixed gameplay board. The server reserves a bounded 1.6-second setup interval before the normal 25 seconds; the animation fits within that interval. Returning to an active round never changes its original deadline. Reduced-motion preferences or disabling intro motion skip the animation. No change to the position database, account schema, or gameplay piece sizes. On subsequent rounds the existing direct transition is retained. Network latency can reduce the usable setup interval; the server clock remains authoritative.

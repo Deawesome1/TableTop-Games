@@ -130,7 +130,7 @@ def snapshot(db,run,row=None):
     out={'id':run['id'],'mode':run['mode'],'timed':bool(run['timed']),'total':run['total'],'day':run['day'],'finished':run['finished'] is not None,'server_now':time.time(),'score':db.execute('SELECT COALESCE(SUM(points),0) FROM rounds WHERE run_id=?',(run['id'],)).fetchone()[0], 'scores':[r[0] for r in db.execute('SELECT points FROM rounds WHERE run_id=? AND points IS NOT NULL ORDER BY n',(run['id'],))], 'closed':run['mode'] in ('solo','daily') and run['day']!=core.today()}
     if row is None: return out
     pos=db.execute('SELECT * FROM positions WHERE id=?',(row['position_id'],)).fetchone()
-    board=chess.Board(pos['fen']); out.update({'round':row['n'],'fen':pos['fen'],'turn':'White' if board.turn else 'Black','deadline':row['deadline'],'legal':[m.uci() for m in board.legal_moves] if row['points'] is None else [],'result':None})
+    board=chess.Board(pos['fen']); out.update({'round':row['n'],'fen':pos['fen'],'turn':'White' if board.turn else 'Black','deadline':row['deadline'],'starts_at':row['started'],'legal':[m.uci() for m in board.legal_moves] if row['points'] is None else [],'result':None})
     if row['points'] is not None:
         analysis=json.loads(pos['analysis']); chosen=next((x for x in analysis if x['uci']==row['move']),None)
         out['result']={'points':row['points'],'grade':core.grade(row['points'],row['move'] is not None),'move':row['move'],'chosen':chosen,'rank':next((i+1 for i,x in enumerate(analysis) if x['uci']==row['move']),None),'moves':[{**x,'points':core.points(analysis[0],x),'grade':core.grade(core.points(analysis[0],x))} for x in analysis],'source':json.loads(pos['source']),'engine':pos['engine'],'elapsed':row['elapsed'],'social':core.distribution(db,run,row)}
@@ -169,8 +169,11 @@ def state(ident:str,request:Request):
     with core.tx() as db:
         run=getrun(db,ident,request); run,row=expire(db,run,last_round(db,run)); return snapshot(db,run,row)
 
+class NextRound(BaseModel):
+    intro:bool=False
+
 @app.post('/api/runs/{ident}/next')
-def next_round(ident:str,request:Request):
+def next_round(ident:str,request:Request,body:NextRound=NextRound()):
     with core.tx() as db:
         run=getrun(db,ident,request); previous=last_round(db,run); run,row=expire(db,run,previous)
         if run['mode'] in ('solo','daily') and run['day']!=core.today(): raise HTTPException(409,'This daily edition is closed.')
@@ -180,7 +183,11 @@ def next_round(ident:str,request:Request):
         else:
             ids=core.pool_ids(db,False,run['mode'] in ('casual','endless')); recent=[r[0] for r in db.execute('SELECT position_id FROM rounds WHERE run_id=? ORDER BY n DESC LIMIT ?',(ident,max(0,len(ids)-1)))]
             pos=random.SystemRandom().choice([x for x in ids if x not in recent] or ids)
-        now=time.time(); db.execute('INSERT INTO rounds(run_id,n,position_id,started,deadline) VALUES(?,?,?,?,?)',(ident,n,pos,now,now+core.SECONDS if run['timed'] else None))
+        now=time.time()
+        # A bounded, server-owned intro window, only for the first new position.
+        # Reopening or replaying the request never extends the existing deadline.
+        started=now+core.INTRO_SECONDS if n==1 and body.intro else now
+        db.execute('INSERT INTO rounds(run_id,n,position_id,started,deadline) VALUES(?,?,?,?,?)',(ident,n,pos,started,started+core.SECONDS if run['timed'] else None))
         return snapshot(db,run,last_round(db,run))
 
 class Submit(BaseModel):
@@ -193,6 +200,7 @@ def submit(ident:str,body:Submit,request:Request):
         run=getrun(db,ident,request); row=last_round(db,run)
         if not row or row['n']!=body.round: raise HTTPException(409,'Round changed. Refresh your run.')
         if row['points'] is None:
+            if time.time()<row['started']: raise HTTPException(409,'The position is still loading.')
             if run['mode'] in ('solo','daily') and run['day']!=core.today(): raise HTTPException(409,'This daily edition is closed.')
             if body.move is not None and (row['deadline'] is None or time.time()<row['deadline']):
                 fen=db.execute('SELECT fen FROM positions WHERE id=?',(row['position_id'],)).fetchone()[0]

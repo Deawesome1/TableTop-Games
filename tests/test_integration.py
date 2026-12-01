@@ -103,3 +103,27 @@ def test_daily_progress(client):
     client.post(f"/api/runs/{r['id']}/next",json={})
     client.post(f"/api/runs/{r['id']}/submit",json={'round':1,'move':'e2e4'})
     assert client.get('/api/me').json()['daily_progress']=={'finished':False,'scores':[100]}
+
+
+def test_intro_is_bounded_and_cannot_restart(client,monkeypatch):
+    import time
+    now=[time.time()]
+    monkeypatch.setattr(time,'time',lambda:now[0])
+    client.get('/api/me')
+    r=client.post('/api/runs',json={}).json()
+    ident=r['id']
+    r=client.post(f'/api/runs/{ident}/next',json={'intro':True}).json()
+    start=r['starts_at']; deadline=r['deadline']
+    assert start==pytest.approx(now[0]+core.INTRO_SECONDS)
+    assert deadline==pytest.approx(start+core.SECONDS)
+    assert client.post(f'/api/runs/{ident}/submit',json={'round':1,'move':'e2e4'}).status_code==409
+    now[0]+=.8
+    again=client.post(f'/api/runs/{ident}/next',json={'intro':True}).json()
+    assert again['starts_at']==start and again['deadline']==deadline
+    now[0]=start+.1
+    reviewed=client.post(f'/api/runs/{ident}/submit',json={'round':1,'move':'e2e4'}).json()
+    assert reviewed['result']['points']==100
+    assert reviewed['result']['elapsed']==pytest.approx(.1)
+    next_round=client.post(f'/api/runs/{ident}/next',json={'intro':True}).json()
+    assert next_round['starts_at']==pytest.approx(now[0])
+    assert next_round['deadline']==pytest.approx(now[0]+core.SECONDS)

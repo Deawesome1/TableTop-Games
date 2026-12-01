@@ -1,0 +1,30 @@
+/* Original, responsive chessboard geometry; only existing licensed pieces. */
+body.atHome #home:not([hidden]){min-height:0;overflow:visible}
+.clubContent{width:min(100%,560px);padding:12px 12px 14px}
+.clubContent h1{font-size:clamp(3.3rem,9vw,6.4rem)}
+.clubEdition{margin:0 0 6px}
+.clubTagline{margin:7px 0 0;font-size:1.15rem}
+.clubRules{margin:10px 0 15px;font-size:.85rem}
+#heroStage{width:100%;height:clamp(182px,35vh,330px);height:clamp(182px,35dvh,330px);position:relative;display:grid;place-items:center;isolation:isolate}
+#heroBoard{position:relative;inset:auto;width:auto;height:88%;aspect-ratio:1;max-width:80%;transform:none;background:none;border:5px solid var(--board-edge,#373e30);box-shadow:0 6px 0 #101b16,0 16px 30px #08171088;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr))}
+#heroBoard .square{pointer-events:none;min-width:0;min-height:0}
+#heroFloat{position:absolute;inset:0;pointer-events:none}
+.heroFloatPiece{position:absolute;width:clamp(30px,9vw,68px);aspect-ratio:1;left:var(--fx);top:var(--fy);transform:translate(-50%,-50%);filter:drop-shadow(0 5px 4px #101a15aa)}
+.heroFloatPiece .chess-piece{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform:scale(var(--piece-scale,1)) translate(var(--piece-x,0%),var(--piece-y,0%));pointer-events:none;transition:none!important}
+.heroFloatPiece .chess-piece:not(.fitted){visibility:hidden}
+html[data-ambient="on"] .heroFloatPiece{animation:floatChess 5s ease-in-out infinite;animation-delay:var(--delay)}
+@keyframes floatChess{0%,100%{transform:translate(-50%,-50%)}50%{transform:translate(-50%,calc(-50% - 5px))}}
+.dailyTicket{padding:12px}.dailyProgress{margin:9px 0}.clubSecondary{margin:11px 0}.clubHelp{margin:8px auto 0}
+body.launching{overflow:hidden!important}
+body.launching #game,body.launching header{visibility:hidden}
+#introOverlay{position:fixed;inset:0;z-index:1000;pointer-events:auto;overflow:hidden;background:radial-gradient(ellipse at center,#43563d,#172b25 75%);isolation:isolate}
+.introBoard{position:absolute;max-width:none!important;max-height:none!important;margin:0!important;transform-origin:0 0;overflow:visible!important;pointer-events:none;box-shadow:0 8px 0 #101b16,0 12px 30px #0a1b14aa;will-change:transform}
+.introBoard .square{overflow:visible!important;isolation:auto}
+.introBoard .square .coord{opacity:0}
+.introBoard .flightPiece{position:absolute;inset:0;pointer-events:none;transform-origin:50% 50%;will-change:transform,opacity;z-index:4}
+.introBoard .flightPiece .chess-piece{visibility:visible}
+@media(max-width:680px){.clubContent{padding:9px 4px}.clubContent h1{font-size:clamp(3rem,13vw,5rem)}#heroStage{height:clamp(172px,33dvh,285px)}.heroFloatPiece{width:clamp(28px,11vw,54px)}.clubRules{margin:8px 0 10px}.dailyTicket{padding:10px}#solo{min-height:47px}.clubSecondary{margin:9px 0}.clubSecondary button{min-height:37px}.clubHelp{margin:5px auto 0}}
+@media(max-height:550px) and (orientation:landscape){body.atHome .clubContent{display:grid;width:min(100%,850px);grid-template-columns:1fr 1fr;column-gap:24px;align-items:center}.clubEdition,.clubContent h1,.clubTagline,.clubRules{grid-column:1}.clubContent h1{font-size:clamp(2.8rem,7vw,4.5rem)}#heroStage{grid-column:1;grid-row:4 / span 4;height:clamp(130px,43dvh,220px)}.clubRules{grid-row:3;margin:2px 0}.clubTagline{display:none}.dailyTicket{grid-column:2;grid-row:2 / span 3}.clubSecondary{grid-column:2;grid-row:5}.clubHelp{grid-column:2;grid-row:6}}
+@media(prefers-reduced-motion:reduce){.heroFloatPiece{animation:none!important}}
+
+#heroStage{container-type:size}#heroBoard{width:min(80cqw,88cqh);height:min(80cqw,88cqh);max-width:none;max-height:none}@supports not (width:1cqw){#heroBoard{width:min(66vw,250px);height:auto;aspect-ratio:1}}

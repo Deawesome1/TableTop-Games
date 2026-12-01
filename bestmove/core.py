@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DB = Path(os.environ.get('BESTMOVE_DB', ROOT / 'runtime' / 'bestmove-v02.db'))
 ROUNDS = 5
 SECONDS = 25
+INTRO_SECONDS = 1.6
 SESSION_TTL = 30 * 86400
 
 SCHEMA = '''

@@ -55,7 +55,7 @@ function renderBoard(){
 }
 function clear(){selected=null;destination=null;choice=null;$('promotion').hidden=true;$('submit').disabled=true;$('selection').textContent='';}
 function pick(sq){
- if(!run||run.result||run.closed||busy)return;
+ if(!run||run.result||run.closed||busy||document.body.classList.contains('launching')||(run.starts_at&&Date.now()+offset<run.starts_at*1000))return;
  const moves=run.legal.filter(m=>m.slice(0,2)===selected&&m.slice(2,4)===sq);
  if(sq===selected&&!choice){clear();renderBoard();return;}
  if(choice&&sq===destination){clear();renderBoard();return;}
@@ -79,10 +79,31 @@ function update(data){
  if(run.result){const r=run.result,best=r.moves[0];window.BestMoveClub.feedback(r.grade||grade(r.points));$('roundScore').textContent=r.grade||(r.chosen?grade(r.points):'Time expired');$('roundScore').dataset.grade=gradeClass(r.points);$('resultText').textContent=r.chosen?'You: '+r.chosen.san+' · Best: '+best.san:'Best: '+best.san;$('source').textContent=r.source.white+' vs '+r.source.black+' · '+r.source.date+' · Played: '+r.source.played+' · '+r.engine; if(r.source.url&&r.source.url.startsWith('https://lichess.org/training/')){const a=document.createElement('a');a.href=r.source.url;a.textContent=' · Source puzzle';a.target='_blank';a.rel='noopener noreferrer';$('source').append(a);}$('next').textContent=run.finished?(dailyMode(run.mode)?'View rankings →':'Play again →'):'Next position →';showLine(r.chosen||best);renderSocial(false);loadExplanation();}
  tick();
 }
-async function start(mode,clock=timed()){await window.BestMoveAppearance.ready();const data=await api('/runs',{mode,timed:dailyMode(mode)||clock});update(data);if(!data.fen&&!data.finished)await next();}
+async function start(mode,clock=timed()){
+ await window.BestMoveAppearance.ready();
+ const data=await api('/runs',{mode,timed:dailyMode(mode)||clock});
+ // Resume an existing position without granting any extra time.
+ if(data.fen||data.finished){update(data);return;}
+ if(!document.body.classList.contains('atHome')){update(data);await next();return;}
+ const scene=window.BestMoveHero;
+ const animated=scene.enabled();
+ const captured=animated?scene.capture():null;
+ const round=await api('/runs/'+data.id+'/next',{intro:animated});
+ if(!animated||round.result||!round.fen||!captured||!round.starts_at||round.starts_at<=round.server_now){update(round);return;}
+ // Paint the destination while concealed; the transition never changes board layout.
+ document.body.classList.add('launching');
+ $('launchStatus').textContent='Setting up the position.';
+ try{
+  update(round);
+  const remaining=round.starts_at?Math.max(0,(round.starts_at-round.server_now)*1000):0;
+  try{await scene.play(captured,$('board'),round,Math.min(remaining,1450));}catch(e){console.warn('Intro skipped:',e);}
+  const until=round.starts_at?round.starts_at*1000-(Date.now()+offset):0;
+  if(until>0)await new Promise(resolve=>setTimeout(resolve,until));
+ }finally{scene.cleanup();document.body.classList.remove('launching');$('launchStatus').textContent='Position ready.';tick();}
+}
 async function next(){await window.BestMoveAppearance.ready();update(await api('/runs/'+run.id+'/next',{}));}
 async function submit(move){update(await api('/runs/'+run.id+'/submit',{round:run.round,move}));}
-function tick(){if($('game').hidden||!run||!run.fen){$('clock').textContent='';return;}const remaining=run.deadline?Math.max(0,run.deadline*1000-Date.now()-offset):null;$('clock').textContent=run.result?'Review':remaining===null?'Untimed':(Math.ceil(remaining/1000))+'s';$('clock').classList.toggle('urgent',!run.result&&remaining!==null&&remaining<6000);if(!run.result&&remaining!==null&&remaining<=0){$('submit').disabled=true;if(!busy)act(async()=>update(await api('/runs/'+run.id)));}}
+function tick(){if($('game').hidden||!run||!run.fen){$('clock').textContent='';return;}if(!run.result&&run.starts_at&&Date.now()+offset<run.starts_at*1000){$('clock').textContent='Ready';return;}const remaining=run.deadline?Math.max(0,run.deadline*1000-Date.now()-offset):null;$('clock').textContent=run.result?'Review':remaining===null?'Untimed':(Math.ceil(remaining/1000))+'s';$('clock').classList.toggle('urgent',!run.result&&remaining!==null&&remaining<6000);if(!run.result&&remaining!==null&&remaining<=0){$('submit').disabled=true;if(!busy)act(async()=>update(await api('/runs/'+run.id)));}}
 async function loadProfile(){profile=await api('/me');$('accountBtn').textContent=profile.username||'Account';$('pool').textContent=profile.pool+' analyzed positions in the library';$('edition').textContent=profile.day||'';$('profileTitle').textContent=profile.username||'Guest player';$('stats').textContent=profile.streak+' day streak · '+profile.stats.rounds+' positions played';$('authForm').hidden=!profile.guest;$('logout').hidden=profile.guest;const frag=document.createDocumentFragment();for(const r of profile.active){const b=document.createElement('button');b.textContent=(dailyMode(r.mode)?'Daily '+r.day:endlessMode(r.mode)?'Unlimited':'Solo practice')+' · '+(r.timed?'Timed':'Untimed');b.addEventListener('click',()=>act(async()=>{await window.BestMoveAppearance.ready();update(await api('/runs/'+r.id));}));frag.append(b);}if(!profile.active.length)frag.append(document.createTextNode('No unfinished challenges.'));$('active').replaceChildren(frag);window.BestMoveClub.profile(profile);}
 async function leaders(){page('leader');const data=await api('/leaderboard');$('leaderDate').textContent=data.day+' UTC · top 100 · completed daily runs only';const frag=document.createDocumentFragment();for(const entry of data.entries){const tr=document.createElement('tr');for(const val of [entry.rank,entry.username,grade(Math.round(entry.score/5)),entry.best+' best']){const td=document.createElement('td');td.textContent=val;tr.append(td);}frag.append(tr);}if(!data.entries.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=4;td.textContent='No ranked players yet. Create an account and complete a daily challenge.';tr.append(td);frag.append(tr);}$('leaders').replaceChildren(frag);}
 async function auth(kind){if(!$('authForm').reportValidity())return;await api('/'+kind,{username:$('username').value,password:$('password').value});$('password').value='';run=null;await loadProfile();}
@@ -196,7 +217,7 @@ const boardEl=$('board');
 boardEl.addEventListener('click',e=>{if(Date.now()<ignoreClickUntil&&e.detail!==0){e.stopImmediatePropagation();e.preventDefault();}},true);
 boardEl.addEventListener('pointerdown',e=>{
  ignoreClickUntil=0;
- if(e.button!==0||!run?.fen||run.result||run.closed||busy)return;
+ if(e.button!==0||!run?.fen||run.result||run.closed||busy||document.body.classList.contains('launching')||(run.starts_at&&Date.now()+offset<run.starts_at*1000))return;
  const el=e.target.closest('[data-square]'),from=el?.dataset.square;
  if(!from||!run.legal.some(m=>m.slice(0,2)===from))return;
  const img=el.querySelector('img');if(!img)return;

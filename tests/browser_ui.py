@@ -24,11 +24,16 @@ def main():
                 for size in [{'width':1440,'height':900},{'width':390,'height':844},{'width':844,'height':390}]:
                     page=browser.new_page(viewport=size,has_touch=size['width']==390)
                     errors=[]
+                    next_calls=[]
                     page.on('pageerror',lambda error: errors.append(str(error)))
                     def route(r):
                         path=r.request.url.split('/api')[-1]
                         if path=='/me': data={'username':None,'guest':True,'stats':{'rounds':0,'points':0,'average':0},'active':[],'pool':80,'streak':0,'day':'2026-12-01'}
-                        elif path=='/runs': data=state()
+                        elif path=='/runs':
+                            data=state(); data.pop('fen'); data.pop('round'); data['deadline']=None
+                        elif path.endswith('/next'):
+                            body=r.request.post_data_json; next_calls.append(body)
+                            data=state(); data['starts_at']=data['server_now']+(1.6 if body.get('intro') else 0); data['deadline']=data['starts_at']+25
                         elif path.endswith('/submit'): data=state(True)
                         elif path.endswith('/explanation'): data={'score':100,'best':state(True)['result']['chosen']|{'steps':[]},'chosen':state(True)['result']['chosen']|{'steps':[]},'evidence':[]}
                         else: data=state()
@@ -43,7 +48,25 @@ def main():
                     assert page.locator('html').get_attribute('data-board-theme')=='blue'
                     page.locator('#doneSettings').click()
                     assert not page.locator('#appearancePanel').is_visible()
+                    assert page.locator('#heroBoard .square').count()==64
+                    assert page.locator('#heroFloat img[data-piece]').count()==8
+                    hero=page.locator('#heroBoard').bounding_box()
+                    assert abs(hero['width']-hero['height'])<1, hero
+                    if size['width']==390:
+                        page.emulate_media(reduced_motion='reduce')
                     page.locator('#solo').click()
+                    if size['width']!=390:
+                        page.locator('#introOverlay').wait_for(state='attached')
+                        assert page.locator('#introOverlay .flightPiece').count()==32
+                        assert page.locator('body').evaluate("el=>el.classList.contains('launching')")
+                        page.locator('#introOverlay').wait_for(state='detached')
+                        page.wait_for_function("!document.body.classList.contains('launching')")
+                        assert next_calls==[{'intro':True}]
+                    else:
+                        assert not page.locator('#introOverlay').count()
+                        page.locator('#board').wait_for(state='visible')
+                        assert next_calls==[{'intro':False}]
+                    assert page.locator('#clock').inner_text() in ('25s','24s')
                     pawn=page.locator('#board [data-square="e2"] img')
                     pawn.wait_for(state='visible')
                     original=pawn.bounding_box()
