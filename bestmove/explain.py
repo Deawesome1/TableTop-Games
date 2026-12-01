@@ -62,7 +62,6 @@ def explain(fen, analysis, move):
     elif verdict=='Excellent':
         add('score','evaluation',chosen['san']+' is effectively equivalent to '+best['san']+' under the scoring tolerance. It is an excellent alternative; there is no need to invent a mistake.')
     else:
-        loss=max(0,100*(best['expectation']-chosen['expectation']))
         add('score','evaluation',f"{chosen['san']} was graded {verdict.lower()}. The engine prefers {best['san']}.")
     if chosen and chosen['uci']!=best['uci']:
         add('expected-loss','evaluation',f'The move reduces the engine’s estimated expected result by {loss:.1f} percentage points relative to the top choice. The expected result counts a win as 1 and a draw as 0.5.')
