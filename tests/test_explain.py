@@ -1,0 +1,54 @@
+import chess
+from bestmove.explain import explain, coach_text, facts_for_line, intent
+from bestmove.nlp import coach
+
+def entry(board, line, expectation, mate=None):
+    b=board.copy(); pv=[]
+    for uci in line:
+        m=b.parse_uci(uci); san=b.san(m); b.push(m); pv.append({'uci':uci,'san':san,'fen':b.fen()})
+    return {'uci':line[0],'san':pv[0]['san'],'cp':100,'mate':mate,'expectation':expectation,'pv':pv}
+
+def test_legal_reply_and_material():
+    b=chess.Board('4k3/8/8/3q4/4P3/8/8/4K3 w - - 0 1')
+    good=entry(b,['e4d5','e8d7'],.9)
+    bad=entry(b,['e1f1','d5e4'],.2)
+    report=explain(b.fen(),[good,bad],bad['uci'])
+    assert report['score']<100
+    assert report['best']['steps'][0]['capture']=='queen'
+    assert report['chosen']['steps'][1]['capture']=='pawn'
+    assert report['chosen']['steps'][1]['side']=='opponent'
+    assert report['chosen']['steps'][1]['material_change']==-1
+    assert any(e['id']=='material-compare' for e in report['evidence'])
+    response=coach_text(report,'Did I lose material?')
+    assert response['focus']=='material'
+    assert 'queen' in response['text'] and 'pawn' in response['text']
+
+def test_equal_alternatives():
+    b=chess.Board()
+    good=entry(b,['e2e4','e7e5'],.51)
+    other=entry(b,['d2d4','d7d5'],.505)
+    r=explain(b.fen(),[good,other],other['uci'])
+    assert r['score']==100
+    assert 'effectively equivalent' in r['evidence'][0]['text']
+    assert 'no need to invent a mistake' in r['evidence'][0]['text']
+
+def test_castling_and_en_passant():
+    b=chess.Board('r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1')
+    e=entry(b,['e1g1'],.7)
+    assert facts_for_line(b,e)['steps'][0]['castle']
+    b=chess.Board('4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1')
+    e=entry(b,['e5d6'],.7)
+    assert facts_for_line(b,e)['steps'][0]['capture']=='pawn'
+
+def test_timeout_and_model_disabled(monkeypatch):
+    monkeypatch.delenv('BESTMOVE_NLP_URL',raising=False)
+    b=chess.Board()
+    r=explain(b.fen(),[entry(b,['e2e4','e7e5'],.5)],None)
+    assert r['chosen'] is None and r['score']==0
+    assert coach(r,'What should I play?')['model_enabled'] is False
+
+def test_illegal_pv_not_repeated():
+    b=chess.Board()
+    e=entry(b,['e2e4'],.5)
+    e['pv'].append({'uci':'e7e2','san':'fake'})
+    assert len(facts_for_line(b,e)['steps'])==1

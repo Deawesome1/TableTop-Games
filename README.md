@@ -1,4 +1,4 @@
-# best-move. — Daily Chess Column (v0.3)
+# best-move. — Daily Chess Column (v0.4)
 
 Five shared, untimed daily positions; one decision per position. Compare your move against canonical Stockfish rankings and the actual community distribution. Solo practice and unlimited practice use a disjoint position pool and support an optional 25-second clock. Guests can play; accounts retain history and appear on the daily leaderboard.
 
@@ -6,7 +6,7 @@ Five shared, untimed daily positions; one decision per position. Compare your mo
 
     docker compose build
     docker compose run --rm bestmove python -m bestmove.prepare --limit 32 --depth 14
-    docker compose up -d
+    docker compose up -d --wait --wait-timeout 60
 
 Open http://localhost:8000. If the optional browser engine download fails during build, run with INSTALL_BROWSER_ENGINE=0. The daily game uses precomputed scores and does not require WASM; browser Stockfish is a post-submission analysis option. Preparing positions once offline avoids per-player engine cost.
 
@@ -36,3 +36,17 @@ Native setup: install Stockfish, create a Python virtual environment, install re
 The existing v0.2 SQLite database path and schema are unchanged. Preserve your runtime directory or Docker volume when upgrading. Never copy live SQLite files without a consistent backup. The compose file binds only to localhost. For public hosting, configure a TLS reverse proxy, BESTMOVE_SECURE_COOKIE=1, BESTMOVE_ORIGIN to the public origin, request limits and backups. Configure a consistent UTC edition reset. External engines and repeat guest identities cannot be fully prevented; leaderboards are honor-system rankings. No competitive prizes are recommended.
 
 License: GPL-3.0; third-party artwork has its own terms. Before public redistribution of Stockfish binaries/WASM, provide the corresponding source and relevant license notices.
+
+## Move explanations and language coach
+
+After submitting a move, select **Explain this move**. The analysis replays each stored UCI continuation using python-chess and reports its legal checks, captures, promotions, material balance, and suggested opponent reply. Equal-scoring alternatives are not treated as mistakes. The language coach supports questions about the position, material, tactics, opponent replies, and evaluation. Without a model, it uses deterministic keyword intent routing and natural-language evidence selection. It never makes up chess facts. Neither mode runs a new Stockfish search.
+
+Optional local Ollama model: configure BESTMOVE_NLP_URL (an Ollama base URL reachable from the container) and BESTMOVE_NLP_MODEL (an installed model) in .env, then recreate the service. Example BESTMOVE_NLP_URL=http://host.docker.internal:11434 and BESTMOVE_NLP_MODEL=qwen3:8b. The host must accept connections from the Docker bridge; Ollama bound to 127.0.0.1 is not reachable this way. Do not expose Ollama on the public Internet. A dedicated private Docker network or a firewall-restricted host listener is recommended. The model returns only validated evidence IDs; the server renders verified facts. Model failures or busy instances fall back to local language rules. Only completed rounds owned by the current session can be explained. Model requests are optional, bounded and cached in memory.
+
+## Startup troubleshooting
+
+    docker compose up -d --wait --wait-timeout 60
+    curl -fsS http://127.0.0.1:8000/healthz
+    xdg-open http://127.0.0.1:8000/
+
+If health fails, run docker compose ps and docker compose logs --tail=100 bestmove. Do not delete the database volume or repeat preparation just to restart the site. The health check waits for the application and SQLite to be available.

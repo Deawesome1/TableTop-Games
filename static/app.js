@@ -47,7 +47,7 @@ function showLine(m){line=m;pvIndex=0;renderBoard();renderPV();renderMoves();}
 function renderPV(){ $('pvLabel').textContent=pvIndex?pvIndex+'/'+line.pv.length+' · '+line.pv[pvIndex-1].san:'Original position';$('prevPV').disabled=!pvIndex;$('nextPV').disabled=!line||pvIndex>=line.pv.length; }
 function renderMoves(){const frag=document.createDocumentFragment();run.result.moves.forEach((m,i)=>{const el=document.createElement('button');el.className='moveRow'+(m.uci===run.result.move?' chosen':'')+(line&&line.uci===m.uci?' active':'');for(const s of [String(i+1),m.san,evaluation(m),m.points+'/100']){const span=document.createElement('span');span.textContent=s;el.append(span);}el.addEventListener('click',()=>showLine(m));frag.append(el);});$('moveList').replaceChildren(frag);}
 function update(data){
- stopAnalysis();$('analysisOutput').textContent='';$('shareStatus').textContent='';
+ stopAnalysis();resetExplanation();$('analysisOutput').textContent='';$('shareStatus').textContent='';
  run=data;offset=data.server_now*1000-Date.now();clear();line=null;pvIndex=0;page('game');
  $('roundLabel').textContent=(run.mode==='solo'?'DAILY EDITION':run.mode==='practice'?'SOLO PRACTICE':'UNLIMITED')+(run.round?' · '+run.round+(run.total?' / '+run.total:''):'');
  $('total').textContent=run.score+(run.total?' / '+run.total*100:' pts');$('turn').textContent=run.finished?'Challenge complete':run.closed?'Edition closed':run.fen?run.turn+' to move':'Ready?';
@@ -100,4 +100,62 @@ $('share').onclick=async()=>{
  const tiles=run.scores.map(s=>s===100?'🟩':s>=75?'🟨':s>=45?'🟧':'🟥').join('');const message='best-move. '+run.day+'\n'+run.score+'/500 · '+run.scores.filter(s=>s===100).length+' perfect\n'+tiles;
  try{await navigator.clipboard.writeText(message);$('shareStatus').textContent='Copied.';}catch{$('shareStatus').textContent=message;}
 };
+let explanationReport=null, explanationKey=0, explanationController=null, coachController=null;
+function resetExplanation(){
+ explanationKey++;
+ if(explanationController)explanationController.abort();
+ if(coachController)coachController.abort();
+ explanationReport=null;
+ $('explainBody').hidden=true;
+ $('explainButton').disabled=false;
+ $('explainButton').textContent='Explain this move';
+ $('explainStatus').textContent='';
+ $('explainEvidence').replaceChildren();
+ $('coachAnswer').textContent='';
+ $('coachMethod').textContent='';
+ $('coachQuestion').value='';
+ $('coachAsk').disabled=false;
+}
+function explanationPath(){return '/api/runs/'+encodeURIComponent(run.id)+'/rounds/'+run.round;}
+async function loadExplanation(){
+ if(!run?.result)return;
+ const key=explanationKey,path=explanationPath();
+ $('explainBody').hidden=false;
+ if(explanationReport){$('explainButton').textContent='Explanation shown';return;}
+ $('explainButton').disabled=true;
+ $('explainStatus').textContent='Reading the stored engine lines…';
+ explanationController=new AbortController();
+ try{
+  const response=await fetch(path+'/explanation',{signal:explanationController.signal});
+  const data=await response.json();if(!response.ok)throw Error(data.detail||'Explanation unavailable.');
+  if(key!==explanationKey)return;
+  explanationReport=data;
+  const fragment=document.createDocumentFragment();
+  for(const fact of data.evidence){const item=document.createElement('div');item.className='explainFact';const title=document.createElement('strong');title.textContent=fact.category;const p=document.createElement('p');p.textContent=fact.text;item.append(title,p);fragment.append(item);}
+  $('explainEvidence').replaceChildren(fragment);
+  $('showChosenLine').disabled=!data.chosen;
+  $('explainStatus').textContent='';$('explainButton').textContent='Explanation shown';
+  await askCoach('Why was the engine move better?');
+ }catch(e){if(key===explanationKey&&e.name!=='AbortError')$('explainStatus').textContent=e.message;}
+ finally{if(key===explanationKey)$('explainButton').disabled=false;}
+}
+async function askCoach(question){
+ if(!run?.result||!explanationReport)return;
+ const key=explanationKey,path=explanationPath();
+ if(coachController)coachController.abort();
+ const controller=new AbortController();coachController=controller;
+ $('coachAsk').disabled=true;$('coachAnswer').textContent='Preparing an explanation…';$('coachMethod').textContent='';
+ try{
+  const res=await fetch(path+'/coach',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question}),signal:controller.signal});
+  const data=await res.json();if(!res.ok)throw Error(data.detail||'Coach unavailable.');
+  if(key!==explanationKey||coachController!==controller)return;
+  $('coachAnswer').textContent=data.text;$('coachMethod').textContent='Explanation method: '+data.method;
+ }catch(e){if(key===explanationKey&&coachController===controller&&e.name!=='AbortError')$('coachAnswer').textContent=e.message;}
+ finally{if(key===explanationKey&&coachController===controller)$('coachAsk').disabled=false;}
+}
+$('explainButton').onclick=loadExplanation;
+$('showChosenLine').onclick=()=>{if(run?.result?.chosen)showLine(run.result.chosen);};
+$('showBestLine').onclick=()=>{if(run?.result?.moves?.length)showLine(run.result.moves[0]);};
+$('coachForm').onsubmit=e=>{e.preventDefault();const question=$('coachQuestion').value.trim();if(question)askCoach(question);};
+for(const button of document.querySelectorAll('[data-coach]'))button.onclick=()=>{$('coachQuestion').value=button.dataset.coach;askCoach(button.dataset.coach);};
 act(loadProfile);

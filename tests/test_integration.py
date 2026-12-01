@@ -58,3 +58,23 @@ def test_one_daily_even_with_timer(client):
     second=client.post(f"/api/runs/{a['id']}/submit",json={'round':1,'move':'d2d4'}).json()
     assert first['result']['move']==second['result']['move']=='e2e4'
     assert second['result']['social']['total']==1
+
+
+def test_explanation_locked_until_submission(client):
+    client.get('/api/me')
+    run=client.post('/api/runs',json={}).json()
+    ident=run['id']
+    client.post(f'/api/runs/{ident}/next',json={})
+    path=f'/api/runs/{ident}/rounds/1'
+    assert client.get(path+'/explanation').status_code==409
+    assert client.post(path+'/coach',json={'question':'Why?'}).status_code==409
+    client.post(f'/api/runs/{ident}/submit',json={'round':1,'move':'e2e4'})
+    r=client.get(path+'/explanation')
+    assert r.status_code==200 and r.json()['score']==100
+    assert client.post(path+'/coach',json={'question':'What was the reply?'}).status_code==200
+    client.post('/api/logout',json={})
+    client.get('/api/me')
+    assert client.get(path+'/explanation').status_code==404
+
+def test_health(client):
+    assert client.get('/healthz').json()=={'status':'ok'}

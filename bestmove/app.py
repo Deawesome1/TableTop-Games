@@ -8,6 +8,8 @@ from pydantic import BaseModel, Field
 import chess
 import chess.svg
 from . import core
+from .explain import explain
+from .nlp import coach
 
 @asynccontextmanager
 async def lifespan(app):
@@ -205,3 +207,32 @@ def leaderboard(timed:bool=False):
             rank=entries[-1]['rank'] if entries and (r['score'],r['best'])==(entries[-1]['score'],entries[-1]['best']) else i+1
             entries.append({'rank':rank,**dict(r)})
         return {'day':core.today(),'timed':timed,'entries':entries}
+
+
+@app.get('/healthz')
+def health():
+    db=core.connect()
+    try:
+        db.execute('SELECT 1 FROM positions LIMIT 1').fetchone()
+        return {'status':'ok'}
+    finally: db.close()
+
+def reviewed_round(ident,n,request):
+    with core.tx() as db:
+        run=getrun(db,ident,request)
+        row=db.execute('SELECT * FROM rounds WHERE run_id=? AND n=?',(run['id'],n)).fetchone()
+        if not row or row['points'] is None: raise HTTPException(409,'Submit your move before requesting an explanation.')
+        pos=db.execute('SELECT fen,analysis FROM positions WHERE id=?',(row['position_id'],)).fetchone()
+        return explain(pos['fen'],json.loads(pos['analysis']),row['move'])
+
+@app.get('/api/runs/{ident}/rounds/{n}/explanation')
+def explanation(ident:str,n:int,request:Request):
+    return reviewed_round(ident,n,request)
+
+class CoachQuestion(BaseModel):
+    question:str=Field(default='Why was the engine move better?',max_length=160)
+
+@app.post('/api/runs/{ident}/rounds/{n}/coach')
+def coaching(ident:str,n:int,body:CoachQuestion,request:Request):
+    report=reviewed_round(ident,n,request)
+    return coach(report,body.question)

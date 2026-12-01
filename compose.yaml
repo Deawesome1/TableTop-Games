@@ -11,6 +11,16 @@ services:
     environment:
       BESTMOVE_SECURE_COOKIE: ${BESTMOVE_SECURE_COOKIE:-0}
       BESTMOVE_ORIGIN: ${BESTMOVE_ORIGIN:-}
+      BESTMOVE_NLP_URL: ${BESTMOVE_NLP_URL:-}
+      BESTMOVE_NLP_MODEL: ${BESTMOVE_NLP_MODEL:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3).close()"]
+      interval: 3s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
     restart: unless-stopped
 volumes:
   bestmove_data:
