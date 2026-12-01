@@ -1,4 +1,4 @@
-# best-move. — Daily Chess Column (v0.5)
+# best-move. — Daily Chess Column (v0.6)
 
 Five shared, timed daily positions; one decision per position. Compare your move against canonical Stockfish rankings and the actual community distribution. Solo practice and unlimited practice use a disjoint position pool and default to a 25-second clock; untimed practice is separate. Guests can play; accounts retain history and appear on the daily leaderboard.
 
@@ -13,7 +13,7 @@ Open http://localhost:8000. If the optional browser engine download fails during
 
 ## Board & pieces
 
-Open the Board & pieces panel. Five actual, human-drawn SVG sets (Classic/Cburnett, Merida, Chessnut, Fantasy, Spatial), seven CSS board palettes, three sizes. Large is default: painted artwork targets 92% of the square's longest dimension, pawns 78%; Extra large targets 97% and 87%. Images are fit by measured opaque bounds rather than stretching or clipping their SVGs. Settings persist in localStorage on this device. No account required. All 60 pieces are stored in static/pieces. See static/pieces/CREDITS.txt and THIRD_PARTY.md.
+Open Settings → Board & pieces. Five actual, human-drawn SVG sets (Classic/Cburnett, Merida, Chessnut, Fantasy, Spatial), seven CSS board palettes, three sizes. Large is default: painted artwork targets 92% of the square's longest dimension, pawns 78%; Extra large targets 97% and 87%. Images are fit by measured opaque bounds rather than stretching or clipping their SVGs. Settings persist in localStorage on this device. No account required. All 60 pieces are stored in static/pieces. See static/pieces/CREDITS.txt and THIRD_PARTY.md.
 
 ## Position preparation
 
@@ -55,3 +55,7 @@ If health fails, run docker compose ps and docker compose logs --tail=100 bestmo
 
 ## v0.5 gameplay changes
 Default daily and practice clock: 25 seconds. Untimed practice does not expose daily positions. The new timed daily competition and ordinary-game position bank are separate from the legacy editions; existing accounts, previous rounds and historical positions are retained. Import ordinary rated games (1000–1800 Lichess rating) using the two commands above. The importer streams a prefix of the CC0 archive, stops after the requested games, and selects early/midgame positions with reasonably balanced evaluations. It does not download an entire monthly archive. The pool is not a representative statistical sample or a guarantee of human difficulty. Scores are still stored for ranking but displayed as verbal grades. During play on desktop and mobile only the review pane scrolls; the board remains visible. For additional banks use another month and the same engine settings.
+
+## v0.6: The daily chess club
+
+A themed lightweight title screen, prominent daily action, progress marks, UTC reset countdown, streak, direct untimed mode, optional sound and ambient motion, and a proper settings dialog. The board retains its square nodes and piece images during selection and previews. The existing everyday bank is unchanged: no new import is needed for this upgrade. Read [the design research and validation plan](docs/DESIGN_RESEARCH.md). Browser smoke tests check fixed geometry, piece DOM identity and settings across desktop, mobile portrait and landscape.

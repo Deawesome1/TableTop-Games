@@ -17,3 +17,6 @@
 .appearance-fields label{font:600 .8rem system-ui,sans-serif}.appearance-fields select{margin-top:5px;min-width:0}
 #appearancePreview{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));max-width:256px;margin:14px 0 4px;border:3px solid var(--board-edge,#373e30);overflow:hidden;pointer-events:none}
 @media(max-width:500px){.appearance-fields{grid-template-columns:1fr 1fr}.appearance-fields label:last-child{grid-column:1/-1}#appearancePanel{margin:8px 0 15px}}
+
+/* No transitional scale or visibility changes while interacting. */
+.square img.chess-piece:not(.fitted){visibility:hidden}.square img.chess-piece.fitted{visibility:visible}.square img.chess-piece{transition:none!important;animation:none!important}.dragGhost{transform:translate(-50%,-50%) scale(var(--piece-scale,1.08)) translate(var(--piece-x,0%),var(--piece-y,0%));transition:none!important;animation:none!important}

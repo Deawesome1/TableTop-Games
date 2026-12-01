@@ -23,7 +23,8 @@ def main():
                 browser=p.chromium.launch()
                 for size in [{'width':1440,'height':900},{'width':390,'height':844},{'width':844,'height':390}]:
                     page=browser.new_page(viewport=size,has_touch=size['width']==390)
-                    page.on('pageerror',lambda error: print('PAGE ERROR',error))
+                    errors=[]
+                    page.on('pageerror',lambda error: errors.append(str(error)))
                     def route(r):
                         path=r.request.url.split('/api')[-1]
                         if path=='/me': data={'username':None,'guest':True,'stats':{'rounds':0,'points':0,'average':0},'active':[],'pool':80,'streak':0,'day':'2026-12-01'}
@@ -34,8 +35,24 @@ def main():
                         r.fulfill(json=data)
                     page.route('**/api/**',route)
                     page.goto('http://127.0.0.1:8769')
+                    page.locator('#settingsBtn').click()
+                    assert page.locator('#appearancePanel').is_visible()
+                    page.locator('#settingsAppearance').click()
+                    assert page.locator('#pieceSet').is_visible()
+                    page.locator('#boardSet').select_option('blue')
+                    assert page.locator('html').get_attribute('data-board-theme')=='blue'
+                    page.locator('#doneSettings').click()
+                    assert not page.locator('#appearancePanel').is_visible()
                     page.locator('#solo').click()
+                    pawn=page.locator('#board [data-square="e2"] img')
+                    pawn.wait_for(state='visible')
+                    original=pawn.bounding_box()
+                    original_board=page.locator('#board').bounding_box()
+                    page.evaluate("window.originalPawn=document.querySelector('#board [data-square=e2] img')")
                     page.locator('#board [data-square="e2"]').click()
+                    assert page.evaluate("window.originalPawn===document.querySelector('#board [data-square=e2] img')")
+                    assert pawn.bounding_box()==original
+                    assert page.locator('#board').bounding_box()==original_board
                     assert page.locator('#board .legal').count()==2
                     page.locator('#board [data-square="e2"]').click()
                     assert page.locator('#board .legal').count()==0
@@ -44,6 +61,9 @@ def main():
                     assert page.locator('#board .legal').count()==0
                     page.locator('#board [data-square="e4"]').click()
                     assert page.locator('#board [data-square="e4"] img[data-piece="P"]').count()==1
+                    moved=page.locator('#board [data-square="e4"] img').bounding_box()
+                    assert abs(moved['width']-original['width'])<.1 and abs(moved['height']-original['height'])<.1
+                    assert page.evaluate("window.originalPawn===document.querySelector('#board [data-square=e4] img')")
                     page.locator('#resetMove').click()
                     assert page.locator('#board [data-square="e2"] img[data-piece="P"]').count()==1
                     if size['width']>1000:
@@ -57,6 +77,13 @@ def main():
                     page.locator('#roundScore').wait_for()
                     assert page.locator('#roundScore').inner_text()=='Best move'
                     page.locator('#tabMoves').click()
+                    reviewed=page.locator('#board').bounding_box()
+                    assert all(abs(reviewed[k]-original_board[k])<.1 for k in ('x','y','width','height')), (size,reviewed,original_board)
+                    page.locator('#settingsBtn').click()
+                    assert page.locator('#generalSettings').is_visible()
+                    page.locator('#doneSettings').click()
+                    assert page.locator('#board').bounding_box()==reviewed
+                    assert not errors, errors
                     for id in ['board','next']:
                         rect=page.locator('#'+id).bounding_box()
                         assert rect and rect['y']>=0 and rect['y']+rect['height']<=size['height']+1, (size,id,rect)

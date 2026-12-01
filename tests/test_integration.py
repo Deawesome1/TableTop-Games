@@ -93,3 +93,13 @@ def test_everyday_and_untimed_are_separate(client):
     with core.tx() as db:
         assert set(core.pool_ids(db,True,True)).isdisjoint(core.pool_ids(db,False,True))
         assert db.execute("SELECT COUNT(*) FROM daily WHERE day LIKE 'everyday:%'").fetchone()[0]==1
+
+
+def test_daily_progress(client):
+    client.get('/api/me')
+    assert client.get('/api/me').json()['daily_progress'] is None
+    r=client.post('/api/runs',json={}).json()
+    assert client.get('/api/me').json()['daily_progress']=={'finished':False,'scores':[]}
+    client.post(f"/api/runs/{r['id']}/next",json={})
+    client.post(f"/api/runs/{r['id']}/submit",json={'round':1,'move':'e2e4'})
+    assert client.get('/api/me').json()['daily_progress']=={'finished':False,'scores':[100]}

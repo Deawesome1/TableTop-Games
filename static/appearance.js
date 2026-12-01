@@ -8,7 +8,10 @@ window.BestMoveAppearance = (() => {
   const has=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key);
   let prefs = {...defaults};
   try { const p=JSON.parse(localStorage.getItem('bestmove.appearance.v1')||'{}'); if(p&&has(sets,p.set))prefs.set=p.set;if(p&&has(boards,p.board))prefs.board=p.board;if(p&&has(sizes,p.size))prefs.size=p.size; } catch {}
-  const cache = new Map();
+  const cache = new Map(), pending=new Map();
+  const srcFor=(p,set=prefs.set)=>'/static/pieces/'+set+'/'+(p===p.toUpperCase()?'w':'b')+p.toUpperCase()+'.svg';
+  function load(src){if(pending.has(src))return pending.get(src);const promise=new Promise(resolve=>{const img=new Image();img.onload=()=>{try{cache.set(src,bounds(img));}catch{cache.set(src,{w:1,h:1,x:.5,y:.5});}resolve();};img.onerror=()=>resolve();img.src=src;});pending.set(src,promise);return promise;}
+  function ready(){return Promise.all('KQRBNPkqrbnp'.split('').map(p=>load(srcFor(p))));}
   function bounds(img) {
     const n=256, canvas=document.createElement('canvas');canvas.width=canvas.height=n;
     const ctx=canvas.getContext('2d',{willReadFrequently:true});
@@ -19,8 +22,7 @@ window.BestMoveAppearance = (() => {
     return r>=l?{w:(r-l+1)/n,h:(b-t+1)/n,x:(l+r+1)/(2*n),y:(t+b+1)/(2*n)}:{w:1,h:1,x:.5,y:.5};
   }
   function fit(img) {
-    if(!img.complete||!img.naturalWidth)return;
-    let box=cache.get(img.src);if(!box){try{box=bounds(img);}catch{box={w:1,h:1,x:.5,y:.5};}cache.set(img.src,box);}
+    const src=img.getAttribute('src');let box=cache.get(src);if(!box){if(!img.complete||!img.naturalWidth)return;try{box=bounds(img);}catch{box={w:1,h:1,x:.5,y:.5};}cache.set(src,box);}
     const isPawn=img.dataset.piece.toLowerCase()==='p';
     const target=({standard:isPawn?.67:.78,large:isPawn?.78:.92,extra:isPawn?.87:.97})[prefs.size];
     const scale=target/Math.max(box.w,box.h);
@@ -30,9 +32,9 @@ window.BestMoveAppearance = (() => {
     img.classList.add('fitted');
   }
   function setSource(img) {
-    const p=img.dataset.piece, name=(p===p.toUpperCase()?'w':'b')+p.toUpperCase();
-    const source='/static/pieces/'+prefs.set+'/'+name+'.svg';
-    if(img.getAttribute('src')!==source){img.classList.remove('fitted');img.src=source;}else fit(img);
+    const p=img.dataset.piece;
+    const source=srcFor(p);
+    if(img.getAttribute('src')!==source){img.classList.remove('fitted');img.src=source;}fit(img);
   }
   function piece(p) {
     const img=document.createElement('img');img.dataset.piece=p;img.alt='';img.draggable=false;img.className='chess-piece';
@@ -45,7 +47,7 @@ window.BestMoveAppearance = (() => {
     for(const img of document.querySelectorAll('img[data-piece]'))setSource(img);
     try{localStorage.setItem('bestmove.appearance.v1',JSON.stringify(prefs));}catch{}
   }
-  function controls(id,choices,key){const el=document.getElementById(id);for(const [value,label] of Object.entries(choices)){const opt=document.createElement('option');opt.value=value;opt.textContent=label;el.append(opt);}el.value=prefs[key];el.addEventListener('change',()=>{if(has(choices,el.value)){prefs[key]=el.value;apply();}});}
+  function controls(id,choices,key){const el=document.getElementById(id);for(const [value,label] of Object.entries(choices)){const opt=document.createElement('option');opt.value=value;opt.textContent=label;el.append(opt);}el.value=prefs[key];el.addEventListener('change',()=>{if(has(choices,el.value)){prefs[key]=el.value;if(key==='set')ready().then(apply);else apply();}});}
   function init(){controls('pieceSet',sets,'set');controls('boardSet',boards,'board');controls('pieceSize',sizes,'size');const preview=document.getElementById('appearancePreview');['r','n','b','q','K','B','N','P'].forEach((p,i)=>{const el=document.createElement('div');el.className='square '+((Math.floor(i/4)+i%4)%2?'dark':'light');el.append(piece(p));preview.append(el);});apply();}
-  init();return {piece};
+  init();ready();return {piece,ready};
 })();
