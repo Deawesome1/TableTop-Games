@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DB = Path(os.environ.get('BESTMOVE_DB', ROOT / 'runtime' / 'bestmove-v02.db'))
 ROUNDS = 5
 SECONDS = 25
-INTRO_SECONDS = 1.6
+INTRO_SECONDS = 2.4
 SESSION_TTL = 30 * 86400
 
 SCHEMA = '''
@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFER
 CREATE UNIQUE INDEX IF NOT EXISTS daily_once ON runs(user_id,day) WHERE mode='solo';
 CREATE UNIQUE INDEX IF NOT EXISTS daily_timed_once ON runs(user_id,day) WHERE mode='daily';
 CREATE TABLE IF NOT EXISTS rounds(run_id TEXT NOT NULL REFERENCES runs(id), n INTEGER NOT NULL, position_id TEXT NOT NULL REFERENCES positions(id), started REAL NOT NULL, deadline REAL, move TEXT, points INTEGER, elapsed REAL, PRIMARY KEY(run_id,n));
+CREATE TABLE IF NOT EXISTS chess_rooms(id TEXT PRIMARY KEY, white_id TEXT NOT NULL REFERENCES users(id), black_id TEXT REFERENCES users(id), moves TEXT NOT NULL DEFAULT '[]', created REAL NOT NULL, updated REAL NOT NULL, status TEXT NOT NULL DEFAULT 'waiting');
 CREATE TABLE IF NOT EXISTS auth_limits(key TEXT PRIMARY KEY, start REAL NOT NULL, attempts INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS runs_user ON runs(user_id,created);
 CREATE INDEX IF NOT EXISTS rounds_position ON rounds(position_id);

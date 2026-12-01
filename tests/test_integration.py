@@ -125,5 +125,46 @@ def test_intro_is_bounded_and_cannot_restart(client,monkeypatch):
     assert reviewed['result']['points']==100
     assert reviewed['result']['elapsed']==pytest.approx(.1)
     next_round=client.post(f'/api/runs/{ident}/next',json={'intro':True}).json()
-    assert next_round['starts_at']==pytest.approx(now[0])
-    assert next_round['deadline']==pytest.approx(now[0]+core.SECONDS)
+    assert next_round['starts_at']==pytest.approx(now[0]+core.INTRO_SECONDS)
+    assert next_round['deadline']==pytest.approx(now[0]+core.INTRO_SECONDS+core.SECONDS)
+
+
+def test_friend_room(client):
+    client.get('/api/me')
+    white_cookie=client.cookies.get('bm_session')
+    r=client.post('/api/rooms',json={}).json()
+    code=r['id']
+    assert r['role']=='white' and r['status']=='waiting'
+    client.cookies.clear()
+    client.get('/api/me')
+    black_cookie=client.cookies.get('bm_session')
+    assert client.get('/api/rooms/'+code).json()['role']=='spectator'
+    assert client.post('/api/rooms/'+code+'/join',json={}).json()['role']=='black'
+    client.cookies.clear()
+    client.get('/api/me')
+    spectator_cookie=client.cookies.get('bm_session')
+    assert client.post('/api/rooms/'+code+'/move',json={'move':'e2e4','version':0}).status_code==403
+    assert client.post('/api/rooms/'+code+'/join',json={}).status_code==409
+    client.cookies.clear()
+    client.cookies.set('bm_session',white_cookie)
+    assert client.post('/api/rooms/'+code+'/move',json={'move':'e2e5','version':0}).status_code==400
+    assert client.post('/api/rooms/'+code+'/move',json={'move':'e2e4','version':0}).json()['moves']==['e4']
+    client.cookies.clear()
+    client.cookies.set('bm_session',black_cookie)
+    assert client.post('/api/rooms/'+code+'/move',json={'move':'e7e5','version':0}).status_code==409
+    assert client.post('/api/rooms/'+code+'/move',json={'move':'e7e5','version':1}).json()['moves']==['e4','e5']
+    client.cookies.clear()
+    client.cookies.set('bm_session',spectator_cookie)
+    view=client.get('/api/rooms/'+code).json()
+    assert view['moves']==['e4','e5'] and view['legal']==[]
+    assert client.post('/api/rooms/'+code+'/resign',json={}).status_code==403
+
+
+def test_exhibition_uses_practice_pool(client):
+    data=client.get('/api/exhibition').json()
+    assert 0<len(data['positions'])<=12
+    with core.tx() as db:
+        practice=set(core.pool_ids(db,False,True))
+        assert practice.isdisjoint(core.pool_ids(db,True,True))
+        allowed={db.execute('SELECT fen FROM positions WHERE id=?',(p,)).fetchone()[0] for p in practice}
+        assert set(data['positions'])<=allowed

@@ -9,14 +9,14 @@ async function api(path,body){
 }
 function notice(text=''){ $('notice').textContent=text; }
 async function act(fn){if(busy)return; busy=true;notice();try{await fn();}catch(e){notice(e.message);}finally{busy=false;}}
-function page(name){document.body.classList.toggle('inGame',name==='game');document.body.classList.toggle('atHome',name==='home');if($('appearancePanel').open)$('appearancePanel').close();if(name!=='game')stopAnalysis();for(const x of ['home','game','leader','account']) $(x).hidden=x!==name;notice();}
+function page(name){if(name!=='rooms')window.BestMoveRooms?.stop();document.body.classList.toggle('inGame',name==='game');document.body.classList.toggle('atHome',name==='home');if($('appearancePanel').open)$('appearancePanel').close();if(name!=='game')stopAnalysis();for(const x of ['home','game','leader','account','rooms']) $(x).hidden=x!==name;notice();}
 function timed(){return $('timedPractice').checked;}
 const dailyMode=m=>m==='daily'||m==='solo';
 const endlessMode=m=>m==='endless'||m==='unlimited';
 function grade(s){return s===100?'Best move':s>=95?'Very good':s>=85?'Good':s>=70?'Okay':s>=35?'Inaccuracy':'Blunder';}
 function gradeClass(s){return s===100?'best':s>=85?'good':s>=70?'okay':s>=35?'inaccuracy':'blunder';}
 let hints=true;try{hints=localStorage.getItem('bestmove.hints')!=='off';}catch{}
-function setHints(value){hints=value;$('legalHints').checked=hints;$('hintToggle').textContent=hints?'Hints on':'Hints off';$('hintToggle').setAttribute('aria-pressed',String(hints));try{localStorage.setItem('bestmove.hints',hints?'on':'off');}catch{}if(run?.fen)renderBoard();}
+function setHints(value){hints=value;$('legalHints').checked=hints;$('hintToggle').textContent=hints?'Hints on':'Hints off';$('hintToggle').setAttribute('aria-pressed',String(hints));try{localStorage.setItem('bestmove.hints',hints?'on':'off');}catch{}if(run?.fen)renderBoard();document.dispatchEvent(new Event('bestmove-settings'));}
 function preview(fen,uci){const map=parse(fen);if(!uci)return map;const from=uci.slice(0,2),to=uci.slice(2,4),p=map[from];if(!p)return map;const white=p===p.toUpperCase();if(p.toLowerCase()==='p'&&from[0]!==to[0]&&!map[to])delete map[to[0]+from[1]];if(p.toLowerCase()==='k'&&Math.abs(files.indexOf(from[0])-files.indexOf(to[0]))===2){const r=from[1],ks=to[0]==='g';map[(ks?'f':'d')+r]=map[(ks?'h':'a')+r];delete map[(ks?'h':'a')+r];}delete map[from];map[to]=uci[4]?(white?uci[4].toUpperCase():uci[4]):p;return map;}
 function parse(fen){const map={};fen.split(' ')[0].split('/').forEach((rank,i)=>{let col=0;for(const c of rank){if(/[1-8]/.test(c))col+=Number(c);else map[files[col++]+(8-i)]=c;}});return map;}
 // Squares are mounted once per orientation. Selection changes only classes.
@@ -52,6 +52,7 @@ function renderBoard(){
   el.classList.toggle('occupied',!!p);el.classList.toggle('selected',sq===selected||!!highlight&&highlight.slice(0,2)===sq);
   el.classList.toggle('target',sq===destination||!!highlight&&highlight.slice(2,4)===sq);el.classList.toggle('legal',targets.has(sq));
  }
+ window.BestMoveClub.drawArrows($('board'),!run.result&&selected&&!choice?legal.filter(m=>m.slice(0,2)===selected):[]);
 }
 function clear(){selected=null;destination=null;choice=null;$('promotion').hidden=true;$('submit').disabled=true;$('selection').textContent='';}
 function pick(sq){
@@ -71,7 +72,7 @@ function renderMoves(){const frag=document.createDocumentFragment();run.result.m
 function update(data){
  if(typeof drag!=='undefined'&&drag){drag.ghost?.remove();drag.img.classList.remove('dragOrigin');drag=null;}
  stopAnalysis();resetExplanation();$('analysisOutput').textContent='';$('shareStatus').textContent='';
- run=data;window.BestMoveClub.round(data);offset=data.server_now*1000-Date.now();clear();line=null;pvIndex=0;page('game');
+ window.BestMoveClub.clearArrows($('board'));run=data;window.BestMoveClub.round(data);offset=data.server_now*1000-Date.now();clear();line=null;pvIndex=0;page('game');
  $('roundLabel').textContent=(dailyMode(run.mode)?'DAILY EDITION':endlessMode(run.mode)?'UNLIMITED':'SOLO PRACTICE')+(run.round?' · '+run.round+(run.total?' / '+run.total:''):'');
  $('total').textContent=run.scores.length?run.scores.filter(s=>s===100).length+' best · '+run.scores.length+' played':'';$('turn').textContent=run.finished?'Challenge complete':run.closed?'Edition closed':run.fen?run.turn+' to move':'Ready?';
  $('ready').hidden=!!run.fen||run.closed;$('playing').hidden=!run.fen;$('instructions').hidden=!!run.result;$('result').hidden=!run.result;$('submit').hidden=!!run.result||run.closed;$('resetMove').hidden=!!run.result;
@@ -79,31 +80,31 @@ function update(data){
  if(run.result){const r=run.result,best=r.moves[0];window.BestMoveClub.feedback(r.grade||grade(r.points));$('roundScore').textContent=r.grade||(r.chosen?grade(r.points):'Time expired');$('roundScore').dataset.grade=gradeClass(r.points);$('resultText').textContent=r.chosen?'You: '+r.chosen.san+' · Best: '+best.san:'Best: '+best.san;$('source').textContent=r.source.white+' vs '+r.source.black+' · '+r.source.date+' · Played: '+r.source.played+' · '+r.engine; if(r.source.url&&r.source.url.startsWith('https://lichess.org/training/')){const a=document.createElement('a');a.href=r.source.url;a.textContent=' · Source puzzle';a.target='_blank';a.rel='noopener noreferrer';$('source').append(a);}$('next').textContent=run.finished?(dailyMode(run.mode)?'View rankings →':'Play again →'):'Next position →';showLine(r.chosen||best);renderSocial(false);loadExplanation();}
  tick();
 }
-async function start(mode,clock=timed()){
+async function reveal(data){
  await window.BestMoveAppearance.ready();
- const data=await api('/runs',{mode,timed:dailyMode(mode)||clock});
- // Resume an existing position without granting any extra time.
- if(data.fen||data.finished){update(data);return;}
- if(!document.body.classList.contains('atHome')){update(data);await next();return;}
- const scene=window.BestMoveHero;
- const animated=scene.enabled();
- const captured=animated?scene.capture():null;
- const round=await api('/runs/'+data.id+'/next',{intro:animated});
- if(!animated||round.result||!round.fen||!captured||!round.starts_at||round.starts_at<=round.server_now){update(round);return;}
- // Paint the destination while concealed; the transition never changes board layout.
- document.body.classList.add('launching');
- $('launchStatus').textContent='Setting up the position.';
+ const scene=window.BestMoveHero, animated=scene.enabled();
+ const prepared=animated?scene.prepare(document.body.classList.contains('atHome')?null:$('board')):null;
  try{
+  const round=await api('/runs/'+data.id+'/next',{intro:!!prepared});
+  if(!prepared||round.result||!round.fen||!round.starts_at||round.starts_at<=round.server_now){scene.cleanup();update(round);return;}
+  document.body.classList.add('launching');
+  $('launchStatus').textContent='Setting up the position.';
   update(round);
-  const remaining=round.starts_at?Math.max(0,(round.starts_at-round.server_now)*1000):0;
-  try{await scene.play(captured,$('board'),round,Math.min(remaining,1450));}catch(e){console.warn('Intro skipped:',e);}
-  const until=round.starts_at?round.starts_at*1000-(Date.now()+offset):0;
+  const remaining=Math.max(0,round.starts_at*1000-(Date.now()+offset));
+  try{await scene.play(prepared,$('board'),Math.min(remaining,2150));}catch(e){console.warn('Intro skipped:',e);}
+  const until=round.starts_at*1000-(Date.now()+offset);
   if(until>0)await new Promise(resolve=>setTimeout(resolve,until));
  }finally{scene.cleanup();document.body.classList.remove('launching');$('launchStatus').textContent='Position ready.';tick();}
 }
-async function next(){await window.BestMoveAppearance.ready();update(await api('/runs/'+run.id+'/next',{}));}
+async function start(mode,clock=timed()){
+ await window.BestMoveAppearance.ready();
+ const data=await api('/runs',{mode,timed:dailyMode(mode)||clock});
+ if(data.fen||data.finished){update(data);return;}
+ await reveal(data);
+}
+async function next(){await reveal(run);}
 async function submit(move){update(await api('/runs/'+run.id+'/submit',{round:run.round,move}));}
-function tick(){if($('game').hidden||!run||!run.fen){$('clock').textContent='';return;}if(!run.result&&run.starts_at&&Date.now()+offset<run.starts_at*1000){$('clock').textContent='Ready';return;}const remaining=run.deadline?Math.max(0,run.deadline*1000-Date.now()-offset):null;$('clock').textContent=run.result?'Review':remaining===null?'Untimed':(Math.ceil(remaining/1000))+'s';$('clock').classList.toggle('urgent',!run.result&&remaining!==null&&remaining<6000);if(!run.result&&remaining!==null&&remaining<=0){$('submit').disabled=true;if(!busy)act(async()=>update(await api('/runs/'+run.id)));}}
+function tick(){if($('game').hidden||!run||!run.fen){$('clock').textContent='';return;}if(!run.result&&(document.body.classList.contains('launching')||run.starts_at&&Date.now()+offset<run.starts_at*1000)){$('clock').textContent='Ready';return;}const remaining=run.deadline?Math.max(0,run.deadline*1000-Date.now()-offset):null;$('clock').textContent=run.result?'Review':remaining===null?'Untimed':(Math.ceil(remaining/1000))+'s';$('clock').classList.toggle('urgent',!run.result&&remaining!==null&&remaining<6000);if(!run.result&&remaining!==null&&remaining<=0){$('submit').disabled=true;if(!busy)act(async()=>update(await api('/runs/'+run.id)));}}
 async function loadProfile(){profile=await api('/me');$('accountBtn').textContent=profile.username||'Account';$('pool').textContent=profile.pool+' analyzed positions in the library';$('edition').textContent=profile.day||'';$('profileTitle').textContent=profile.username||'Guest player';$('stats').textContent=profile.streak+' day streak · '+profile.stats.rounds+' positions played';$('authForm').hidden=!profile.guest;$('logout').hidden=profile.guest;const frag=document.createDocumentFragment();for(const r of profile.active){const b=document.createElement('button');b.textContent=(dailyMode(r.mode)?'Daily '+r.day:endlessMode(r.mode)?'Unlimited':'Solo practice')+' · '+(r.timed?'Timed':'Untimed');b.addEventListener('click',()=>act(async()=>{await window.BestMoveAppearance.ready();update(await api('/runs/'+r.id));}));frag.append(b);}if(!profile.active.length)frag.append(document.createTextNode('No unfinished challenges.'));$('active').replaceChildren(frag);window.BestMoveClub.profile(profile);}
 async function leaders(){page('leader');const data=await api('/leaderboard');$('leaderDate').textContent=data.day+' UTC · top 100 · completed daily runs only';const frag=document.createDocumentFragment();for(const entry of data.entries){const tr=document.createElement('tr');for(const val of [entry.rank,entry.username,grade(Math.round(entry.score/5)),entry.best+' best']){const td=document.createElement('td');td.textContent=val;tr.append(td);}frag.append(tr);}if(!data.entries.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=4;td.textContent='No ranked players yet. Create an account and complete a daily challenge.';tr.append(td);frag.append(tr);}$('leaders').replaceChildren(frag);}
 async function auth(kind){if(!$('authForm').reportValidity())return;await api('/'+kind,{username:$('username').value,password:$('password').value});$('password').value='';run=null;await loadProfile();}
@@ -243,4 +244,6 @@ function endDrag(e,cancel=false){
 boardEl.addEventListener('pointerup',e=>endDrag(e));boardEl.addEventListener('pointercancel',e=>endDrag(e,true));
 window.addEventListener('pointerup',e=>{if(drag)endDrag(e,true);});
 boardEl.addEventListener('lostpointercapture',e=>endDrag(e,true));
+document.addEventListener('bestmove-settings',()=>{if(run?.fen&&!$('game').hidden)renderBoard();});
+window.BestMoveRefresh=()=>act(loadProfile);
 act(loadProfile);

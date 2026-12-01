@@ -1,0 +1,64 @@
+/* Continuous scene: no opaque intro overlay; the original stage is moved. */
+#heroStage{height:clamp(210px,40dvh,390px);container-type:size;overflow:visible;isolation:auto}
+#heroBoard{width:min(70cqw,76cqh);height:min(70cqw,76cqh);max-width:none;max-height:none;overflow:visible}
+#heroBoard .square{overflow:hidden;isolation:auto}
+.heroFloatPiece{width:32px;z-index:3;filter:drop-shadow(0 2px 2px #15251b30)}
+.heroFlight{position:fixed!important;inset:auto;display:block!important;z-index:1000;pointer-events:none;overflow:visible!important;container-type:normal}
+.heroFlight #heroBoard{transform-origin:0 0;will-change:transform;box-shadow:0 6px 0 #28382a44;overflow:visible}
+.heroFlight #heroBoard .square{overflow:visible;isolation:auto}
+.heroFlight .heroFloatPiece{animation:none!important;filter:none}
+.heroFlight #heroFloat{opacity:1}
+.pulledPiece{position:absolute;inset:0;z-index:5;pointer-events:none;transform-origin:50% 50%;will-change:transform}
+.pulledPiece img.chess-piece{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform:scale(var(--piece-scale,1)) translate(var(--piece-x,0%),var(--piece-y,0%))}
+body.launching header{visibility:visible}
+body.launching #game{visibility:hidden}
+body.launching main{pointer-events:none}
+@media(max-width:680px){#heroStage{height:clamp(200px,34dvh,300px)}}
+@media(max-height:550px) and (orientation:landscape){#heroStage{height:clamp(145px,48dvh,235px)}}
+
+/* White/light workspace with the existing chess-club green header. */
+:root{--bg:#fcfcf8;--panel:#fff;--text:#29332c;--muted:#59665b;--accent:#344a32;--border:#c2c9bc}
+body.atHome{background:var(--bg);color:var(--text);--club-ink:#29332c;--club-muted:#5b6b5d}
+body header,body.atHome header{background:#263e30;color:#f5e8ce;border-bottom:4px double #c1ab7d;max-width:none;width:100%;padding-inline:clamp(12px,4vw,40px)}
+body header .brand,body header .brand span,body.atHome header .brand,body.atHome header .brand span,body header nav button,body.atHome header nav button{color:#f5e8ce}
+body header nav button:hover{background:#3e5743}
+.clubScene{background:radial-gradient(ellipse at center,#e2e9db 0%,#f8faf5 55%,var(--bg) 85%);opacity:.65}
+.clubScene::after,.clubWindow,.clubFloor,.clubLamp{display:none}
+.clubContent h1{color:#263e30;text-shadow:none}
+.clubContent h1 span{color:#8a6d36}
+.clubTagline,.clubRules{color:var(--text);text-shadow:none}
+.dailyTicket{background:var(--panel);border-color:#aab7a2;box-shadow:0 3px 0 #dce3d8}
+.ticketTop,#dailyNext{color:var(--muted)}
+#solo{background:#344a32;color:#fff;border-color:#344a32;box-shadow:0 3px 0 #20351e}
+#solo:hover{background:#486447}#solo:active{background:#263e30}
+.clubSecondary{flex-wrap:wrap}.clubSecondary button{background:var(--panel);color:var(--text);border-color:var(--border);flex:1 1 20%}
+.clubSecondary button:hover{background:#e2e9db;border-color:#8b9c81}
+#heroBoard{border-color:var(--board-edge,#373e30)}
+.settingsTabs{gap:2px}.settingsTabs button{padding:7px 4px}
+#gameplaySettings .hintSetting{font-size:.95rem;margin:13px 0;display:flex;align-items:center;gap:9px}
+#gameplaySettings .hintSetting input{width:18px;height:18px;margin:0}
+#musicVolume{max-width:160px;padding:0}
+html[data-dark="on"]{color-scheme:dark;--bg:#17241d;--panel:#23342a;--text:#eae8d9;--muted:#bdc7b6;--accent:#79966b;--border:#536956}
+html[data-dark="on"] .clubScene{background:radial-gradient(ellipse at center,#3a5341 0%,#17241d 80%)}
+html[data-dark="on"] .clubContent h1{color:#f5e8ce}
+html[data-dark="on"] .clubContent h1 span{color:#d2b57e}
+html[data-dark="on"] .dailyTicket{box-shadow:0 3px 0 #0f1912}
+html[data-dark="on"] dialog#appearancePanel{background:var(--panel);color:var(--text)}
+html[data-dark="on"] .settingsTabs button{color:var(--text)}
+html[data-dark="on"] .clubSecondary button:hover{background:#344a32}
+html[data-dark="on"] .moveRow.active{background:#3a4f3c}
+html[data-dark="on"] #roundScore[data-grade="best"],html[data-dark="on"] #roundScore[data-grade="good"]{color:#a9ce92}
+html[data-dark="on"] #roundScore[data-grade="okay"]{color:#d8c383}
+html[data-dark="on"] #roundScore[data-grade="inaccuracy"]{color:#e6ac77}
+html[data-dark="on"] #roundScore[data-grade="blunder"]{color:#f09a91}
+.board{position:relative}.moveArrows{position:absolute;inset:0;width:100%;height:100%;z-index:5;pointer-events:none;opacity:.82}
+.roomHeading h1{font-size:clamp(2rem,5vw,3.5rem)}
+.roomLayout{display:grid;grid-template-columns:minmax(0,540px) minmax(200px,1fr);gap:20px}
+.roomBoardColumn{min-width:0}.roomBoardColumn .board{aspect-ratio:1}
+.roomInfo button{margin:4px 0;width:100%}.roomInfo{max-height:65vh;overflow:auto}
+#roomMoves{font-family:system-ui,sans-serif;font-size:.9rem;line-height:1.7;overflow-wrap:anywhere}
+#roomPromotion{width:auto;max-width:130px}
+#roomLobbyStatus,#roomStatus{overflow-wrap:anywhere}
+@media(max-width:680px){body header,body.atHome header{padding:5px 8px;gap:4px}body header .brand{font-size:21px}body header nav{gap:1px;flex-wrap:wrap}body header nav button{font-size:.7rem;padding:4px;min-height:30px}#settingsBtn{min-width:28px}.roomLayout{grid-template-columns:1fr}.clubSecondary button{flex:1 1 45%}}
+
+#heroPlaceholder{width:100%;grid-column:1;grid-row:4 / span 4}body.launching header nav{pointer-events:none}body.launching header .brand{pointer-events:none}

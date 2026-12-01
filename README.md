@@ -1,4 +1,4 @@
-# best-move. — Daily Chess Column (v0.7)
+# best-move. — Daily Chess Column (v0.8)
 
 Five shared, timed daily positions; one decision per position. Compare your move against canonical Stockfish rankings and the actual community distribution. Solo practice and unlimited practice use a disjoint position pool and default to a 25-second clock; untimed practice is separate. Guests can play; accounts retain history and appear on the daily leaderboard.
 
@@ -63,3 +63,8 @@ A themed lightweight title screen, prominent daily action, progress marks, UTC r
 ## v0.7 — Board-centered opening
 
 The homepage now has a real square CSS board with licensed SVG pieces arranged around it. The first new position flies into place, followed by a continuous uniform zoom to the fixed gameplay board. The server reserves a bounded 1.6-second setup interval before the normal 25 seconds; the animation fits within that interval. Returning to an active round never changes its original deadline. Reduced-motion preferences or disabling intro motion skip the animation. No change to the position database, account schema, or gameplay piece sizes. On subsequent rounds the existing direct transition is retained. Network latency can reduce the usable setup interval; the server clock remains authoritative.
+
+## v0.8 — Continuous scene and friends
+Every newly revealed puzzle in daily, practice, unlimited and untimed modes receives a bounded 2.4-second setup window when motion is enabled. Existing rounds cannot restart their clocks. The title board rotates through practice-only FENs; the decorative ring uses a full standard 32-piece inventory. Settings include separate General, Gameplay and Board & pieces pages. Music is optional original synthesized ambient sound, not a third-party recording. Friend rooms are untimed standard chess using persistent SQLite state, server-side legal move validation, player invite links and read-only spectator links. Rooms poll for updates; no ratings, public matchmaking, chat or moderation are included. To play from different devices, both must reach the same hosted instance; the default Docker port is localhost-only. See deployment instructions before exposing it publicly.
+
+For LAN testing only, set BESTMOVE_BIND to your host's LAN address (or 0.0.0.0 behind a firewall), recreate the service and open the same host address from both devices. For Internet play use HTTPS and a reverse proxy rather than opening the raw service to the Internet. Invite and spectator links share a private room code; a spectator link does not automatically claim a seat. Anyone with that code may explicitly request an empty seat. No public room discovery. Right-drag or Shift-click two squares to annotate with arrows; a normal click clears the annotations. Legal-move arrows can be enabled separately.

@@ -33,7 +33,7 @@ def main():
                             data=state(); data.pop('fen'); data.pop('round'); data['deadline']=None
                         elif path.endswith('/next'):
                             body=r.request.post_data_json; next_calls.append(body)
-                            data=state(); data['starts_at']=data['server_now']+(1.6 if body.get('intro') else 0); data['deadline']=data['starts_at']+25
+                            data=state(); data['starts_at']=data['server_now']+(2.4 if body.get('intro') else 0); data['deadline']=data['starts_at']+25
                         elif path.endswith('/submit'): data=state(True)
                         elif path.endswith('/explanation'): data={'score':100,'best':state(True)['result']['chosen']|{'steps':[]},'chosen':state(True)['result']['chosen']|{'steps':[]},'evidence':[]}
                         else: data=state()
@@ -49,21 +49,24 @@ def main():
                     page.locator('#doneSettings').click()
                     assert not page.locator('#appearancePanel').is_visible()
                     assert page.locator('#heroBoard .square').count()==64
-                    assert page.locator('#heroFloat img[data-piece]').count()==8
+                    assert page.locator('#heroFloat img[data-piece]').count()==32
                     hero=page.locator('#heroBoard').bounding_box()
                     assert abs(hero['width']-hero['height'])<1, hero
                     if size['width']==390:
                         page.emulate_media(reduced_motion='reduce')
+                    page.evaluate("window.stagedPieces=Array.from(document.querySelectorAll('#heroFloat .heroFloatPiece'))")
                     page.locator('#solo').click()
                     if size['width']!=390:
-                        page.locator('#introOverlay').wait_for(state='attached')
-                        assert page.locator('#introOverlay .flightPiece').count()==32
+                        page.locator('#heroStage.heroFlight').wait_for(state='attached')
+                        page.locator('#heroStage .pulledPiece').first.wait_for(state='attached')
+                        assert page.locator('#heroStage .pulledPiece').count()==32
+                        assert page.evaluate("Array.from(document.querySelectorAll('#heroStage .pulledPiece')).every(el=>window.stagedPieces.includes(el))")
                         assert page.locator('body').evaluate("el=>el.classList.contains('launching')")
-                        page.locator('#introOverlay').wait_for(state='detached')
+                        page.locator('#heroStage.heroFlight').wait_for(state='detached')
                         page.wait_for_function("!document.body.classList.contains('launching')")
                         assert next_calls==[{'intro':True}]
                     else:
-                        assert not page.locator('#introOverlay').count()
+                        assert not page.locator('#heroStage.heroFlight').count()
                         page.locator('#board').wait_for(state='visible')
                         assert next_calls==[{'intro':False}]
                     assert page.locator('#clock').inner_text() in ('25s','24s')
@@ -104,6 +107,10 @@ def main():
                     assert all(abs(reviewed[k]-original_board[k])<.1 for k in ('x','y','width','height')), (size,reviewed,original_board)
                     page.locator('#settingsBtn').click()
                     assert page.locator('#generalSettings').is_visible()
+                    page.locator('#darkSetting').check()
+                    assert page.locator('html').get_attribute('data-dark')=='on'
+                    page.locator('#settingsGameplay').click()
+                    assert page.locator('#arrowSetting').is_visible()
                     page.locator('#doneSettings').click()
                     assert page.locator('#board').bounding_box()==reviewed
                     assert not errors, errors

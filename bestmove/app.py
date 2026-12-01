@@ -184,9 +184,9 @@ def next_round(ident:str,request:Request,body:NextRound=NextRound()):
             ids=core.pool_ids(db,False,run['mode'] in ('casual','endless')); recent=[r[0] for r in db.execute('SELECT position_id FROM rounds WHERE run_id=? ORDER BY n DESC LIMIT ?',(ident,max(0,len(ids)-1)))]
             pos=random.SystemRandom().choice([x for x in ids if x not in recent] or ids)
         now=time.time()
-        # A bounded, server-owned intro window, only for the first new position.
+        # A bounded, server-owned setup interval for every new position.
         # Reopening or replaying the request never extends the existing deadline.
-        started=now+core.INTRO_SECONDS if n==1 and body.intro else now
+        started=now+core.INTRO_SECONDS if body.intro else now
         db.execute('INSERT INTO rounds(run_id,n,position_id,started,deadline) VALUES(?,?,?,?,?)',(ident,n,pos,started,started+core.SECONDS if run['timed'] else None))
         return snapshot(db,run,last_round(db,run))
 
@@ -248,3 +248,16 @@ class CoachQuestion(BaseModel):
 def coaching(ident:str,n:int,body:CoachQuestion,request:Request):
     report=reviewed_round(ident,n,request)
     return coach(report,body.question)
+
+
+@app.get('/api/exhibition')
+def exhibition():
+    # Only practice positions; never expose a daily answer or upcoming daily FEN.
+    with core.tx() as db:
+        ids=core.pool_ids(db,False,True)
+        if not ids: return {'positions':[]}
+        ids=random.SystemRandom().sample(ids,min(12,len(ids)))
+        return {'positions':[db.execute('SELECT fen FROM positions WHERE id=?',(p,)).fetchone()[0] for p in ids]}
+
+from .rooms import router as rooms_router
+app.include_router(rooms_router)
