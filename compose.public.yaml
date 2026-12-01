@@ -1,0 +1,17 @@
+# Opt-in public beta. Use alongside compose.yaml; never commit the token.
+services:
+  bestmove:
+    environment:
+      BESTMOVE_ORIGIN: https://${BESTMOVE_PUBLIC_HOST:?Set the registered public domain}
+      BESTMOVE_SECURE_COOKIE: "1"
+      BESTMOVE_NLP_URL: ""
+      BESTMOVE_NLP_MODEL: ""
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?Set the tunnel token locally}
+    depends_on:
+      bestmove:
+        condition: service_healthy
+    restart: unless-stopped

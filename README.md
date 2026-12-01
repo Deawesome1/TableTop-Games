@@ -80,3 +80,6 @@ Run the read-only benchmark against your actual position bank:
     docker compose run --rm bestmove python -m bestmove.benchmark --stored --positions 80 --deeper 16 --output /app/runtime/explanation-audit.json
 
 The audit reports legal replay and factual checks for each response, one unique top label per position, coach evidence references, output length, and changes to the first-ranked move under a deeper single-PV search. The latter is a sensitivity check, not a proof that the deeper engine is correct. CI runs a smaller fresh Stockfish audit, with a JSON artifact for manual review. Neither run updates stored scores or positions.
+
+## Public domain (opt-in beta)
+See [public deployment](docs/PUBLIC_DEPLOYMENT.md) for a Cloudflare Tunnel overlay that preserves the existing database, uses HTTPS cookies, and keeps the application port bound to localhost. Register a domain and create the tunnel before enabling it. The default local Compose setup remains unchanged.
