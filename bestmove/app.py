@@ -129,10 +129,14 @@ def getrun(db,ident,request):
 def last_round(db,run): return db.execute('SELECT * FROM rounds WHERE run_id=? ORDER BY n DESC LIMIT 1',(run['id'],)).fetchone()
 
 def round_grades(db, ident):
-    rows=db.execute("""SELECT q.points,q.move,json_extract(p.analysis,'$[0].uci') AS best
-        FROM rounds q JOIN positions p ON p.id=q.position_id
+    rows=db.execute("""SELECT q.move,p.analysis FROM rounds q JOIN positions p ON p.id=q.position_id
         WHERE q.run_id=? AND q.points IS NOT NULL ORDER BY q.n""",(ident,))
-    return [core.grade(r['points'],r['move'] is not None,is_best=r['move'] is not None and r['move']==r['best']) for r in rows]
+    grades=[]
+    for row in rows:
+        analysis=json.loads(row['analysis'])
+        candidate=next((x for x in analysis if x['uci']==row['move']),None)
+        grades.append(core.move_grade(analysis[0],candidate) if analysis else 'Time expired')
+    return grades
 
 def snapshot(db,run,row=None):
     out={'id':run['id'],'mode':run['mode'],'timed':bool(run['timed']),'total':run['total'],'day':run['day'],'finished':run['finished'] is not None,'server_now':time.time(),'score':db.execute('SELECT COALESCE(SUM(points),0) FROM rounds WHERE run_id=?',(run['id'],)).fetchone()[0], 'scores':[r[0] for r in db.execute('SELECT points FROM rounds WHERE run_id=? AND points IS NOT NULL ORDER BY n',(run['id'],))], 'closed':run['mode'] in ('solo','daily') and run['day']!=core.today()}
@@ -143,7 +147,7 @@ def snapshot(db,run,row=None):
     board=chess.Board(pos['fen']); out.update({'round':row['n'],'fen':pos['fen'],'turn':'White' if board.turn else 'Black','deadline':row['deadline'],'starts_at':row['started'],'legal':[m.uci() for m in board.legal_moves] if row['points'] is None else [],'result':None})
     if row['points'] is not None:
         analysis=json.loads(pos['analysis']); chosen=next((x for x in analysis if x['uci']==row['move']),None)
-        out['result']={'points':row['points'],'grade':core.grade(row['points'],row['move'] is not None,is_best=row['move']==analysis[0]['uci']),'move':row['move'],'chosen':chosen,'rank':next((i+1 for i,x in enumerate(analysis) if x['uci']==row['move']),None),'moves':[{**x,'points':core.points(analysis[0],x),'grade':core.grade(core.points(analysis[0],x),is_best=x['uci']==analysis[0]['uci'])} for x in analysis],'source':json.loads(pos['source']),'engine':pos['engine'],'elapsed':row['elapsed'],'social':core.distribution(db,run,row)}
+        out['result']={'points':row['points'],'grade':core.move_grade(analysis[0],chosen),'expected_loss':core.expected_loss(analysis[0],chosen),'move':row['move'],'chosen':chosen,'rank':next((i+1 for i,x in enumerate(analysis) if x['uci']==row['move']),None),'moves':[{**x,'points':core.points(analysis[0],x),'grade':core.move_grade(analysis[0],x),'expected_loss':core.expected_loss(analysis[0],x)} for x in analysis],'source':json.loads(pos['source']),'engine':pos['engine'],'elapsed':row['elapsed'],'social':core.distribution(db,run,row)}
     return out
 
 def expire(db,run,row):

@@ -6,9 +6,11 @@ from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parents[1]
 FEN='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
 AFTER='rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'
+AFTER_D4='rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq - 0 1'
 def state(result=False):
     move={'uci':'e2e4','san':'e4','points':100,'grade':'Best move','cp':20,'mate':None,'expectation':.51,'pv':[{'uci':'e2e4','san':'e4','fen':AFTER}]}
-    return {'id':'ui','mode':'daily','timed':True,'total':5,'day':'2026-12-01','finished':False,'closed':False,'server_now':time.time(),'score':100 if result else 0,'scores':[100] if result else [],'round':1,'fen':FEN,'turn':'White','deadline':time.time()+25,'legal':[] if result else ['e2e3','e2e4','d2d3','d2d4'],'result':{'points':100,'grade':'Best move','move':'e2e4','chosen':move,'rank':1,'moves':[move],'source':{'white':'A','black':'B','date':'2025','played':'e4'},'engine':'fixture','social':None} if result else None}
+    other={'uci':'d2d4','san':'d4','points':98,'grade':'Excellent','cp':18,'mate':None,'expectation':.505,'pv':[{'uci':'d2d4','san':'d4','fen':AFTER_D4}]}
+    return {'id':'ui','mode':'daily','timed':True,'total':5,'day':'2026-12-01','finished':False,'closed':False,'server_now':time.time(),'score':100 if result else 0,'scores':[100] if result else [],'round':1,'fen':FEN,'turn':'White','deadline':time.time()+25,'legal':[] if result else ['e2e3','e2e4','d2d3','d2d4'],'result':{'points':100,'grade':'Best move','move':'e2e4','chosen':move,'rank':1,'moves':[move,other],'source':{'white':'A','black':'B','date':'2025','played':'e4'},'engine':'fixture','social':None} if result else None}
 def main():
     with tempfile.TemporaryDirectory() as td:
         env={**os.environ,'BESTMOVE_DB':str(Path(td)/'db.sqlite')}
@@ -107,6 +109,38 @@ def main():
                     page.wait_for_function("document.querySelector('#humanizedExplanation').textContent.includes('middle of the board')")
                     assert page.locator('#board').is_visible()
                     page.locator('#tabMoves').click()
+                    page.locator('#moveList .moveRow').nth(1).click()
+                    assert page.locator('#board [data-square=d4] img[data-piece=P]').count()==1
+                    for button in ('showChosenLine','showBestLine'):
+                        page.locator('#'+button).click()
+                        assert page.locator('#'+button).get_attribute('aria-pressed')=='true'
+                        page.locator('#board [data-square=e4] img[data-piece=P]').wait_for()
+                        page.locator('#'+button).click()
+                        assert page.locator('#'+button).get_attribute('aria-pressed')=='false'
+                        page.locator('#board [data-square=d4] img[data-piece=P]').wait_for()
+                    page.locator('#prevPV').click()
+                    page.locator('#board [data-square=d2] img[data-piece=P]').wait_for()
+                    page.locator('#showBestLine').click()
+                    page.locator('#board [data-square=e4] img[data-piece=P]').wait_for()
+                    page.locator('#showBestLine').click()
+                    page.locator('#board [data-square=d2] img[data-piece=P]').wait_for()
+                    # Annotations are geometric and need not be legal moves or occupied squares.
+                    page.locator('#board [data-square=a3]').click(modifiers=['Shift'])
+                    page.locator('#board [data-square=b5]').click(modifiers=['Shift'])
+                    arrow=page.locator('#board polyline[data-arrow=a3b5]')
+                    assert arrow.get_attribute('data-shape')=='knight'
+                    pts=[tuple(map(float,x.split(','))) for x in arrow.get_attribute('points').split()]
+                    assert len(pts)==3 and pts[0][0]==pts[1][0] and pts[1][1]==pts[2][1]
+                    page.locator('#board [data-square=c3]').click(modifiers=['Shift'])
+                    page.locator('#board [data-square=h4]').click(modifiers=['Shift'])
+                    assert page.locator('#board polyline[data-arrow=c3h4]').get_attribute('data-shape')=='straight'
+                    if size['width']>1000:
+                        a=page.locator('#board [data-square=b3]').bounding_box();z=page.locator('#board [data-square=f6]').bounding_box()
+                        page.mouse.move(a['x']+a['width']/2,a['y']+a['height']/2)
+                        page.mouse.down(button='right')
+                        page.mouse.move(z['x']+z['width']/2,z['y']+z['height']/2,steps=5)
+                        page.mouse.up(button='right')
+                        assert page.locator('#board polyline[data-arrow=b3f6]').count()==1
                     reviewed=page.locator('#board').bounding_box()
                     assert all(abs(reviewed[k]-original_board[k])<.1 for k in ('x','y','width','height')), (size,reviewed,original_board)
                     page.locator('#settingsBtn').click()

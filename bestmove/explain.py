@@ -51,17 +51,21 @@ def explain(fen, analysis, move):
     good=facts_for_line(board,best)
     picked=facts_for_line(board,chosen)
     score=core.points(best,chosen) if chosen else 0
+    verdict=core.move_grade(best,chosen)
+    loss=core.expected_loss(best,chosen)
     evidence=[]
     def add(id,category,text): evidence.append({'id':id,'category':category,'text':text})
     if not chosen:
         add('score','evaluation','No move was submitted. The engine preferred '+best['san']+'.')
     elif chosen['uci']==best['uci']:
         add('score','evaluation','You found the engine’s top-ranked move, '+best['san']+'.')
-    elif score==100:
+    elif verdict=='Excellent':
         add('score','evaluation',chosen['san']+' is effectively equivalent to '+best['san']+' under the scoring tolerance. It is an excellent alternative; there is no need to invent a mistake.')
     else:
         loss=max(0,100*(best['expectation']-chosen['expectation']))
-        add('score','evaluation',f"{chosen['san']} was graded {core.grade(score).lower()}. The engine prefers {best['san']}.")
+        add('score','evaluation',f"{chosen['san']} was graded {verdict.lower()}. The engine prefers {best['san']}.")
+    if chosen and chosen['uci']!=best['uci']:
+        add('expected-loss','evaluation',f'The move reduces the engine’s estimated expected result by {loss:.1f} percentage points relative to the top choice. The expected result counts a win as 1 and a draw as 0.5.')
     for prefix, title, branch in [('best','Engine line',good),('chosen','Your line',picked)]:
         if not branch or not branch['steps'] or (prefix=='chosen' and chosen['uci']==best['uci']): continue
         steps=branch['steps']
@@ -91,8 +95,8 @@ def explain(fen, analysis, move):
         if best.get('mate') is not None and best['mate']>0 and not (chosen.get('mate') is not None and chosen['mate']>0):
             add('mate-loss','tactics','The engine found a forced mate with its preferred move but did not report one for your move at the stored search budget.')
     add('limits','evaluation','Engine rankings depend on the stored search budget. The continuations show concrete consequences, but an exact strategic reason is not always identifiable from them.')
-    summary,humanized=teach(good,picked,score)
-    return {'score':score,'best':good,'chosen':picked,'evidence':evidence,'summary':summary,'humanized':humanized,'grade':core.grade(score,chosen is not None,is_best=bool(chosen and chosen['uci']==best['uci']))}
+    summary,humanized=teach(good,picked,verdict)
+    return {'score':score,'best':good,'chosen':picked,'evidence':evidence,'summary':summary,'humanized':humanized,'grade':verdict,'expected_loss':loss}
 
 def intent(question):
     import re
@@ -176,18 +180,18 @@ def line_reason(branch, human=False):
         return ('The engine expects '+reply['san']+' in reply. The stored line does not establish a single clear tactical or strategic reason.' if not human else 'The engine expects the opponent to '+words(reply)+'. There is no clear material win or other verified reason in the stored line, so I cannot confidently explain its preference.')
     return 'The available engine line is too short to identify a concrete advantage.'
 
-def teach(best, chosen, score):
+def teach(best, chosen, verdict):
     same=bool(chosen and chosen['uci']==best['uci'])
-    equivalent=bool(chosen and not same and score>=98)
+    equivalent=bool(chosen and not same and verdict=='Excellent')
     if same:
         opening='Well spotted! '+best['san']+' is Stockfish’s top choice.'
     elif not chosen:
         opening='Time ran out. The engine’s first choice is '+best['san']+'.'
     elif equivalent:
         opening='Excellent find! '+chosen['san']+' is very close to the top choice, '+best['san']+'.'
-    elif score>=85:
+    elif verdict in ('Great','Good'):
         opening='Good thinking! '+chosen['san']+' is a solid choice, but the engine prefers '+best['san']+'.'
-    elif score>=70:
+    elif verdict=='Okay':
         opening=chosen['san']+' is reasonable. '+best['san']+' offers a stronger continuation.'
     else:
         opening='A chance to improve: the engine prefers '+best['san']+' to '+chosen['san']+'.'
@@ -211,7 +215,10 @@ def teach(best, chosen, score):
             contrast='The preferred move also gains more control of the center than your choice.'
         else:
             contrast='The engine rates your continuation lower. The short lines do not establish the exact reason; compare them before drawing a strategic conclusion.'
-    if equivalent: contrast='The difference is small under this scoring model; there is no clear mistake to correct.'
+    if equivalent:
+        contrast='The difference is small under this scoring model; there is no clear mistake to correct.'
+        if best['mate'] is not None and best['mate']>0 and not (chosen['mate'] is not None and chosen['mate']>0):
+            contrast='The preferred line reports a forced mate; your line does not at this search depth, but the estimated expected result remains close.'
     summary=' '.join(x for x in (opening,reason,contrast) if x)
     parts=[opening]
     if chosen and chosen['steps'] and not same:
@@ -226,5 +233,5 @@ def teach(best, chosen, score):
         parts.append(('Why your move works: ' if same else 'What to look for instead: ')+'The idea is to '+words(best['steps'][0])+'. '+line_reason(best,True))
     else: parts.append(line_reason(best,True))
     if contrast and not equivalent: parts.append(contrast)
-    if equivalent: parts.append('The scoring model treats these choices as close. The top label is a ranking at this search budget, not proof that every alternative is worse.')
+    if equivalent: parts.append(contrast+' The top label is a ranking at this search budget, not proof that every alternative is worse.')
     return summary,'\n\n'.join(parts)

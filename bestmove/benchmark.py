@@ -47,7 +47,8 @@ def audit(board, analysis):
     for entry in analysis:
         report=explain(board.fen(),analysis,entry['uci'])
         verify_line(board,entry,report['chosen'])
-        assert report['grade']==core.grade(report['score'],is_best=entry['uci']==analysis[0]['uci'])
+        assert report['grade']==core.move_grade(analysis[0],entry)
+        assert report['expected_loss']==core.expected_loss(analysis[0],entry)
         assert report['summary'] and report['humanized']
         assert len(report['summary'].split())<=130 and len(report['humanized'].split())<=260
         assert analysis[0]['san'] in report['summary']

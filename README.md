@@ -83,3 +83,6 @@ The audit reports legal replay and factual checks for each response, one unique 
 
 ## Public domain (opt-in beta)
 See [public deployment](docs/PUBLIC_DEPLOYMENT.md) for a Cloudflare Tunnel overlay that preserves the existing database, uses HTTPS cookies, and keeps the application port bound to localhost. Register a domain and create the tunnel before enabling it. The default local Compose setup remains unchanged.
+
+## Move review grading (v0.11)
+BestMove compares the stored top move and chosen move using expected result E = P(win) + 0.5 P(draw). Loss is 100 × max(0, E_best − E_chosen), in percentage points. Only rank 1 is Best move. For alternatives: Excellent <1, Great 1–<3, Good 3–<6, Okay 6–<10, Inaccuracy 10–<20, Mistake 20–<30, Blunder ≥30. A reported mate not found in another line is explained separately, rather than automatically escalating the grade of a still-winning move. These are BestMove's explicit product thresholds, not universal chess laws. Stored competition scores and leaderboard ordering are unchanged; classifications are derived anew from stored evaluations. The review shows the expected-result loss and provides toggleable replay buttons. Manual annotations accept any distinct squares, including empty squares; knight-shaped displacements are drawn as right-angle L arrows.

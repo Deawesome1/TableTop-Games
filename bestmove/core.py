@@ -147,3 +147,20 @@ def grade(score, submitted=True, *, is_best=False):
     if score>=70: return 'Okay'
     if score>=35: return 'Inaccuracy'
     return 'Blunder'
+
+
+# Chess quality is deliberately independent of the legacy daily competition score.
+# Expected result = P(win) + P(draw)/2, evaluated from the mover's perspective.
+GRADE_THRESHOLDS=((1,'Excellent'),(3,'Great'),(6,'Good'),(10,'Okay'),(20,'Inaccuracy'),(30,'Mistake'))
+
+def expected_loss(best,candidate):
+    if candidate is None: return None
+    return round(max(0.,min(100.,100*(best['expectation']-candidate['expectation']))),6)
+
+def move_grade(best,candidate):
+    if candidate is None: return 'Time expired'
+    if candidate['uci']==best['uci']: return 'Best move'
+    loss=expected_loss(best,candidate)
+    for upper,label in GRADE_THRESHOLDS:
+        if loss<upper: return label
+    return 'Blunder'

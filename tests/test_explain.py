@@ -81,3 +81,13 @@ def test_equal_grade_is_not_best():
     r=explain(b.fen(),[a,c],c['uci'])
     assert r['grade']=='Excellent'
     assert 'no clear mistake' in r['summary']
+
+
+def test_mistake_and_inaccuracy_do_not_inherit_legacy_score_labels():
+    b=chess.Board()
+    a=entry(b,['e2e4','e7e5'],.8)
+    c=entry(b,['d2d4','d7d5'],.52)
+    r=explain(b.fen(),[a,c],c['uci'])
+    assert r['grade']=='Mistake' and r['expected_loss']==28
+    assert r['score']<35
+    assert 'mistake' in r['evidence'][0]['text'].lower()

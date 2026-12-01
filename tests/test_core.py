@@ -81,3 +81,18 @@ def test_everyday_excludes_legacy(db):
         a=core.daily_ids(c,'2026-12-01',True)
         assert len(a)==5 and set(a).isdisjoint(core.pool_ids(c,False,True))
         assert core.daily_ids(c,'2026-12-01',True)==a
+
+
+def test_expected_result_grading_boundaries():
+    best={'uci':'a','expectation':.9,'mate':None}
+    for loss,expected in [(0,'Excellent'),(.99,'Excellent'),(1,'Great'),(3,'Good'),(6,'Okay'),(10,'Inaccuracy'),(19.99,'Inaccuracy'),(20,'Mistake'),(29.99,'Mistake'),(30,'Blunder'),(60,'Blunder')]:
+        other={'uci':'b','expectation':.9-loss/100,'mate':None}
+        assert core.move_grade(best,other)==expected
+        assert core.expected_loss(best,other)==pytest.approx(loss)
+    assert core.move_grade(best,best)=='Best move'
+    assert core.move_grade(best,None)=='Time expired'
+    mate={'uci':'a','expectation':1.,'mate':2}
+    assert core.move_grade(mate,{'uci':'b','expectation':.99,'mate':None})=='Great'
+    assert core.move_grade(mate,{'uci':'b','expectation':1.,'mate':3})=='Excellent'
+    # Existing competition totals remain unchanged.
+    assert core.points(best,{'uci':'b','expectation':.7,'mate':None})==42

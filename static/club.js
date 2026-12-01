@@ -40,7 +40,7 @@ window.BestMoveClub=(()=>{
  let day=null;
  function countdown(){if(!day)return;const end=Date.parse(day+'T00:00:00Z')+86400000,seconds=Math.max(0,Math.ceil((end-Date.now())/1000));if(seconds===0){$('dailyNext').textContent='A new edition is available. Reopen Play to refresh.';return;}const h=Math.floor(seconds/3600),m=Math.floor(seconds%3600/60),s=seconds%60;$('dailyNext').textContent='Next edition in '+[h,m,s].map(n=>String(n).padStart(2,'0')).join(':');}
  function grade(s){return s>=85?'good':s>=70?'okay':s>=35?'inaccuracy':'blunder';}
- function progress(data){const scores=data?.scores||[];const bar=$('dailyProgress');bar.replaceChildren();for(let i=0;i<5;i++){const span=document.createElement('span');if(i<scores.length)span.dataset.grade=data.grades?.[i]==='Best move'?'best':grade(scores[i]);bar.append(span);}bar.setAttribute('aria-label',scores.length+' of 5 positions played');$('dailyStatus').textContent=data?.finished?'TODAY COMPLETE':scores.length?'IN PROGRESS':"TODAY'S CHALLENGE";$('solo').textContent=data?.finished?'Review today’s results →':data?'Continue today’s challenge →':'Play today’s five →';}
+ function progress(data){const scores=data?.scores||[];const bar=$('dailyProgress');bar.replaceChildren();for(let i=0;i<5;i++){const span=document.createElement('span');if(i<scores.length)span.dataset.grade=({'Best move':'best','Excellent':'good','Great':'good','Good':'good','Okay':'okay','Inaccuracy':'inaccuracy','Mistake':'mistake','Blunder':'blunder','Time expired':'blunder'})[data.grades?.[i]]||grade(scores[i]);bar.append(span);}bar.setAttribute('aria-label',scores.length+' of 5 positions played');$('dailyStatus').textContent=data?.finished?'TODAY COMPLETE':scores.length?'IN PROGRESS':"TODAY'S CHALLENGE";$('solo').textContent=data?.finished?'Review today’s results →':data?'Continue today’s challenge →':'Play today’s five →';}
  function profile(p){day=p.day;$('dailyStreak').textContent=p.streak+' DAY STREAK';progress(p.daily_progress);countdown();}
  function round(r){if(r.mode==='daily'){day=r.day;progress(r);countdown();}}
  progress(null);setInterval(countdown,1000);
@@ -52,18 +52,27 @@ window.BestMoveClub=(()=>{
   const cells=Array.from(board.querySelectorAll('.square')),ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 8 8');svg.setAttribute('class','moveArrows');svg.setAttribute('aria-hidden','true');
   const seen=new Set();
   for(const move of moves){const key=move.slice(0,4);if(seen.has(key))continue;seen.add(key);const from=cells.findIndex(e=>e.dataset.square===key.slice(0,2)),to=cells.findIndex(e=>e.dataset.square===key.slice(2,4));if(from<0||to<0)continue;
-   const x=from%8+.5,y=Math.floor(from/8)+.5,X=to%8+.5,Y=Math.floor(to/8)+.5,dx=X-x,dy=Y-y,d=Math.hypot(dx,dy),ux=dx/d,uy=dy/d;
-   const tipX=X-.1*ux,tipY=Y-.1*uy,baseX=tipX-.24*ux,baseY=tipY-.24*uy;
-   const line=document.createElementNS(ns,'line');for(const [k,v] of Object.entries({x1:x+.22*ux,y1:y+.22*uy,x2:baseX,y2:baseY,stroke:'#c99335','stroke-width':.12,'stroke-linecap':'round'}))line.setAttribute(k,v);svg.append(line);
-   const head=document.createElementNS(ns,'polygon');head.setAttribute('points',[[tipX,tipY],[baseX-.13*uy,baseY+.13*ux],[baseX+.13*uy,baseY-.13*ux]].map(p=>p.join(',')).join(' '));head.setAttribute('fill','#c99335');svg.append(head);
+   const x=from%8+.5,y=Math.floor(from/8)+.5,X=to%8+.5,Y=Math.floor(to/8)+.5,dx=X-x,dy=Y-y;
+   if(!dx&&!dy)continue;
+   const knight=(Math.abs(dx)===1&&Math.abs(dy)===2)||(Math.abs(dx)===2&&Math.abs(dy)===1);
+   // Long leg first, then a perpendicular short leg; other geometry is straight.
+   const bend=knight?(Math.abs(dx)===2?[X,y]:[x,Y]):null;
+   const [bx,by]=bend||[x,y],d=Math.hypot(X-bx,Y-by),ux=(X-bx)/d,uy=(Y-by)/d;
+   const sx=bend?Math.sign(bx-x):ux,sy=bend?Math.sign(by-y):uy;
+   const tipX=X-.09*ux,tipY=Y-.09*uy,baseX=tipX-.26*ux,baseY=tipY-.26*uy;
+   const path=document.createElementNS(ns,'polyline');path.setAttribute('data-arrow',key);path.setAttribute('data-shape',knight?'knight':'straight');
+   path.setAttribute('points',[[x+.12*sx,y+.12*sy],...(bend?[bend]:[]),[baseX,baseY]].map(p=>p.join(',')).join(' '));
+   for(const [k,v] of Object.entries({fill:'none',stroke:'#c99335','stroke-width':.15,'stroke-linecap':'round','stroke-linejoin':'round'}))path.setAttribute(k,v);svg.append(path);
+   const head=document.createElementNS(ns,'polygon');head.setAttribute('points',[[tipX,tipY],[baseX-.15*uy,baseY+.15*ux],[baseX+.15*uy,baseY-.15*ux]].map(p=>p.join(',')).join(' '));head.setAttribute('fill','#c99335');svg.append(head);
   }board.append(svg);
  }
  function bindArrows(board){
   let from=null,shiftFrom=null;
-  const square=e=>document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-square]');
-  function mark(a,b){if(!a||!b||a===b)return;const m=a+b,list=marks.get(board)||[];marks.set(board,list.includes(m)?list.filter(x=>x!==m):[...list,m]);drawArrows(board,legalMoves.get(board)||[]);}
+  const square=e=>{const el=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-square]');return el?.closest('.board')===board?el:null;};
+  function mark(a,b){if(!a||!b||a===b||!(/^[a-h][1-8]$/.test(a)&&/^[a-h][1-8]$/.test(b)))return;const m=a+b,list=marks.get(board)||[];marks.set(board,list.includes(m)?list.filter(x=>x!==m):[...list,m]);drawArrows(board,legalMoves.get(board)||[]);}
   board.addEventListener('contextmenu',e=>{if(manual.checked)e.preventDefault();});
-  board.addEventListener('pointerdown',e=>{if(manual.checked&&e.button===2){from=square(e)?.dataset.square; e.preventDefault();}});
+  board.addEventListener('pointerdown',e=>{if(manual.checked&&e.button===2){from=square(e)?.dataset.square;e.preventDefault();}});
+  window.addEventListener('pointercancel',()=>{from=null;shiftFrom=null;});
   window.addEventListener('pointerup',e=>{if(e.button===2&&from){mark(from,square(e)?.closest('.board')===board?square(e)?.dataset.square:null);from=null;}});
   board.addEventListener('click',e=>{if(manual.checked&&e.shiftKey){e.stopImmediatePropagation();e.preventDefault();const sq=e.target.closest('[data-square]')?.dataset.square;if(shiftFrom){mark(shiftFrom,sq);shiftFrom=null;}else shiftFrom=sq;}else if(e.detail&&marks.get(board)?.length){clearArrows(board);shiftFrom=null;}},true);
  }
