@@ -1,0 +1,16 @@
+services:
+  bestmove:
+    build:
+      context: .
+      args:
+        INSTALL_BROWSER_ENGINE: ${INSTALL_BROWSER_ENGINE:-1}
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - bestmove_data:/app/runtime
+    environment:
+      BESTMOVE_SECURE_COOKIE: ${BESTMOVE_SECURE_COOKIE:-0}
+      BESTMOVE_ORIGIN: ${BESTMOVE_ORIGIN:-}
+    restart: unless-stopped
+volumes:
+  bestmove_data:

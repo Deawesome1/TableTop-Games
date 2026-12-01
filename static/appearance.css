@@ -1,0 +1,19 @@
+/* Original board palettes; licensed upstream artwork. */
+:root[data-board-theme="sage"]{--light:#e2dac3;--dark:#81906f;--board-edge:#373e30}
+:root[data-board-theme="green"]{--light:#eeeed2;--dark:#769656;--board-edge:#405530}
+:root[data-board-theme="wood"]{--light:#efd7ae;--dark:#ae7950;--board-edge:#5b3926}
+:root[data-board-theme="blue"]{--light:#e0e8ef;--dark:#7796b1;--board-edge:#344b60}
+:root[data-board-theme="gray"]{--light:#ececec;--dark:#929292;--board-edge:#363636}
+:root[data-board-theme="sand"]{--light:#f4e5c7;--dark:#c19b76;--board-edge:#73583e}
+:root[data-board-theme="purple"]{--light:#f0e4ef;--dark:#997da0;--board-edge:#604568}
+.board{border-color:var(--board-edge,#373e30)}
+.square.light{color:#263126}.square.dark{color:#fffdf6}
+.square img.chess-piece{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;object-fit:contain;pointer-events:none;user-select:none;transform-origin:center;transform:scale(var(--piece-scale,1.08)) translate(var(--piece-x,0%),var(--piece-y,0%));z-index:1}
+.square .coord{z-index:3;line-height:1.1;text-shadow:0 0 2px var(--light)}
+.square.dark .coord{text-shadow:0 0 2px #333}
+#appearancePanel{margin:12px 0 22px;border:1px solid var(--border);padding:10px 14px;background:var(--panel)}
+#appearancePanel summary{font:700 .9rem system-ui,sans-serif;cursor:pointer}
+.appearance-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:end;margin-top:12px}
+.appearance-fields label{font:600 .8rem system-ui,sans-serif}.appearance-fields select{margin-top:5px;min-width:0}
+#appearancePreview{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));max-width:256px;margin:14px 0 4px;border:3px solid var(--board-edge,#373e30);overflow:hidden;pointer-events:none}
+@media(max-width:500px){.appearance-fields{grid-template-columns:1fr 1fr}.appearance-fields label:last-child{grid-column:1/-1}#appearancePanel{margin:8px 0 15px}}

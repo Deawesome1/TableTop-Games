@@ -1,0 +1,207 @@
+"""BestMove web server. Engine answers stay private until submission."""
+import json, os, random, re, time
+from contextlib import asynccontextmanager
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+import chess
+import chess.svg
+from . import core
+
+@asynccontextmanager
+async def lifespan(app):
+    core.init()
+    yield
+app=FastAPI(title='BestMove', lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app.mount('/static', StaticFiles(directory=core.ROOT/'static'), name='static')
+
+@app.middleware('http')
+async def security(request, call_next):
+    if request.method not in ('GET','HEAD','OPTIONS'):
+        origin=request.headers.get('origin')
+        allowed=os.getenv('BESTMOVE_ORIGIN') or f'{request.url.scheme}://{request.headers.get("host","")}'
+        if origin and origin!=allowed: return JSONResponse({'detail':'Cross-origin request rejected'},403)
+        if request.headers.get('sec-fetch-site')=='cross-site': return JSONResponse({'detail':'Cross-site request rejected'},403)
+        if not request.headers.get('content-type','').startswith('application/json'): return JSONResponse({'detail':'JSON required'},415)
+    response=await call_next(request)
+    response.headers['X-Content-Type-Options']='nosniff'
+    response.headers['Referrer-Policy']='no-referrer'
+    response.headers['X-Frame-Options']='DENY'
+    response.headers['Content-Security-Policy']="default-src 'self'; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; img-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'"
+    if request.url.path.startswith('/api/'): response.headers['Cache-Control']='no-store'
+    return response
+
+@app.get('/')
+def index(): return FileResponse(core.ROOT/'static'/'index.html')
+
+@app.get('/pieces/{piece}.svg')
+def svg(piece: str):
+    if len(piece)!=1 or piece not in 'KQRBNPkqrbnp': raise HTTPException(404)
+    # Remove the original SVG's generous outer whitespace without distorting artwork.
+    svg=chess.svg.piece(chess.Piece.from_symbol(piece)).replace('viewBox="0 0 45 45"','viewBox="3 3 39 39"')
+    return Response(svg,media_type='image/svg+xml',headers={'Cache-Control':'public, max-age=86400'})
+
+def cookie(response,token):
+    response.set_cookie('bm_session',token,max_age=core.SESSION_TTL,httponly=True,samesite='strict',secure=os.getenv('BESTMOVE_SECURE_COOKIE')=='1',path='/')
+
+def user(db, request):
+    u=core.session(db,request.cookies.get('bm_session'))
+    if not u: raise HTTPException(401,'Refresh to create a session.')
+    return u
+
+def public(u): return {'username':u['username'],'guest':u['username'] is None}
+
+@app.get('/api/me')
+def me(request:Request,response:Response):
+    with core.tx() as db:
+        u=core.session(db,request.cookies.get('bm_session'))
+        if not u:
+            ident=core.uid(); db.execute('INSERT INTO users VALUES(?,?,?,?)',(ident,None,None,time.time())); cookie(response,core.new_session(db,ident)); u=db.execute('SELECT * FROM users WHERE id=?',(ident,)).fetchone()
+        stats=db.execute('SELECT COUNT(*) AS rounds,COALESCE(SUM(points),0) AS points,COALESCE(AVG(points),0) AS average FROM rounds JOIN runs ON runs.id=rounds.run_id WHERE runs.user_id=? AND points IS NOT NULL',(u['id'],)).fetchone()
+        runs=[dict(r) for r in db.execute("SELECT id,mode,timed,day,finished FROM runs WHERE user_id=? AND finished IS NULL AND (mode!='solo' OR day=?) ORDER BY created DESC LIMIT 10",(u['id'],core.today()))]
+        return {**public(u),'stats':dict(stats),'active':runs,'pool':db.execute('SELECT count(*) FROM positions').fetchone()[0], 'streak':core.streak([r[0] for r in db.execute("SELECT day FROM runs WHERE user_id=? AND mode='solo' AND finished IS NOT NULL",(u['id'],))],core.today()), 'day':core.today()}
+
+class Auth(BaseModel):
+    username:str=Field(min_length=3,max_length=24)
+    password:str=Field(min_length=10,max_length=128)
+
+def throttle(request):
+    key=request.client.host if request.client else 'unknown'; now=time.time()
+    with core.tx() as db:
+        row=db.execute('SELECT * FROM auth_limits WHERE key=?',(key,)).fetchone()
+        if row and now-row['start']<300:
+            if row['attempts']>=12: raise HTTPException(429,'Too many attempts. Try again later.')
+            db.execute('UPDATE auth_limits SET attempts=attempts+1 WHERE key=?',(key,))
+        else: db.execute('INSERT OR REPLACE INTO auth_limits VALUES(?,?,1)',(key,now))
+
+def rotate(db,request,response,ident):
+    old=request.cookies.get('bm_session')
+    if old: db.execute('DELETE FROM sessions WHERE token=?',(core.digest(old),))
+    cookie(response,core.new_session(db,ident))
+
+@app.post('/api/register')
+def register(body:Auth,request:Request,response:Response):
+    throttle(request)
+    name=body.username.strip()
+    if not re.fullmatch(r'[A-Za-z0-9_]{3,24}',name): raise HTTPException(400,'Use 3–24 letters, numbers or underscores.')
+    hashed=core.password_hash(body.password)
+    with core.tx() as db:
+        u=user(db,request)
+        if u['username']: raise HTTPException(409,'Already signed in.')
+        if db.execute('SELECT 1 FROM users WHERE username=?',(name,)).fetchone(): raise HTTPException(409,'Username unavailable.')
+        db.execute('UPDATE users SET username=?,password=? WHERE id=?',(name,hashed,u['id']))
+        rotate(db,request,response,u['id'])
+        return {'username':name,'guest':False}
+
+@app.post('/api/login')
+def login(body:Auth,request:Request,response:Response):
+    throttle(request)
+    with core.tx() as db:
+        u=db.execute('SELECT * FROM users WHERE username=?',(body.username.strip(),)).fetchone()
+        stored=u['password'] if u else '00'*16+':'+ '00'*32
+        if not core.verify_password(body.password,stored) or not u: raise HTTPException(401,'Incorrect username or password.')
+        rotate(db,request,response,u['id']); return public(u)
+
+@app.post('/api/logout')
+def logout(request:Request,response:Response):
+    with core.tx() as db:
+        token=request.cookies.get('bm_session')
+        if token: db.execute('DELETE FROM sessions WHERE token=?',(core.digest(token),))
+    response.delete_cookie('bm_session',path='/'); return {'ok':True}
+
+class Start(BaseModel):
+    mode:str='solo'
+    timed:bool=False
+
+def getrun(db,ident,request):
+    u=user(db,request)
+    run=db.execute('SELECT * FROM runs WHERE id=? AND user_id=?',(ident,u['id'])).fetchone()
+    if not run: raise HTTPException(404,'Run not found.')
+    return run
+
+def last_round(db,run): return db.execute('SELECT * FROM rounds WHERE run_id=? ORDER BY n DESC LIMIT 1',(run['id'],)).fetchone()
+
+def snapshot(db,run,row=None):
+    out={'id':run['id'],'mode':run['mode'],'timed':bool(run['timed']),'total':run['total'],'day':run['day'],'finished':run['finished'] is not None,'server_now':time.time(),'score':db.execute('SELECT COALESCE(SUM(points),0) FROM rounds WHERE run_id=?',(run['id'],)).fetchone()[0], 'scores':[r[0] for r in db.execute('SELECT points FROM rounds WHERE run_id=? AND points IS NOT NULL ORDER BY n',(run['id'],))], 'closed':run['mode']=='solo' and run['day']!=core.today()}
+    if row is None: return out
+    pos=db.execute('SELECT * FROM positions WHERE id=?',(row['position_id'],)).fetchone()
+    board=chess.Board(pos['fen']); out.update({'round':row['n'],'fen':pos['fen'],'turn':'White' if board.turn else 'Black','deadline':row['deadline'],'legal':[m.uci() for m in board.legal_moves] if row['points'] is None else [],'result':None})
+    if row['points'] is not None:
+        analysis=json.loads(pos['analysis']); chosen=next((x for x in analysis if x['uci']==row['move']),None)
+        out['result']={'points':row['points'],'move':row['move'],'chosen':chosen,'rank':next((i+1 for i,x in enumerate(analysis) if x['uci']==row['move']),None),'moves':[{**x,'points':core.points(analysis[0],x)} for x in analysis],'source':json.loads(pos['source']),'engine':pos['engine'],'elapsed':row['elapsed'],'social':core.distribution(db,run,row)}
+    return out
+
+def expire(db,run,row):
+    if row and row['points'] is None and row['deadline'] is not None and time.time()>=row['deadline']:
+        core.finish_round(db,run,row,None,time.time()); row=last_round(db,run); run=db.execute('SELECT * FROM runs WHERE id=?',(run['id'],)).fetchone()
+    return run,row
+
+@app.post('/api/runs')
+def start(body:Start,request:Request):
+    if body.mode not in ('solo','practice','unlimited'): raise HTTPException(400,'Invalid mode.')
+    with core.tx() as db:
+        u=user(db,request); day=core.today() if body.mode=='solo' else None
+        if day: body.timed=False
+        count=len(core.pool_ids(db,bool(day)))
+        if count<(1 if body.mode=='unlimited' else core.ROUNDS): raise HTTPException(503,'Position pool not ready. Run the preparation command in README.')
+        if day:
+            existing=db.execute('SELECT * FROM runs WHERE user_id=? AND day=? AND timed=? AND mode=?',(u['id'],day,int(body.timed),'solo')).fetchone()
+            if existing:
+                existing,row=expire(db,existing,last_round(db,existing)); return snapshot(db,existing,row)
+            try: core.daily_ids(db,day)
+            except ValueError as e: raise HTTPException(503,str(e))
+        else:
+            existing=db.execute("SELECT * FROM runs WHERE user_id=? AND mode=? AND timed=? AND finished IS NULL ORDER BY created DESC LIMIT 1",(u['id'],body.mode,int(body.timed))).fetchone()
+            if existing:
+                existing,row=expire(db,existing,last_round(db,existing)); return snapshot(db,existing,row)
+        ident=core.uid(); db.execute('INSERT INTO runs VALUES(?,?,?,?,?,?,?,NULL)',(ident,u['id'],body.mode,int(body.timed),day,None if body.mode=='unlimited' else core.ROUNDS,time.time()))
+        return snapshot(db,getrun(db,ident,request))
+
+@app.get('/api/runs/{ident}')
+def state(ident:str,request:Request):
+    with core.tx() as db:
+        run=getrun(db,ident,request); run,row=expire(db,run,last_round(db,run)); return snapshot(db,run,row)
+
+@app.post('/api/runs/{ident}/next')
+def next_round(ident:str,request:Request):
+    with core.tx() as db:
+        run=getrun(db,ident,request); previous=last_round(db,run); run,row=expire(db,run,previous)
+        if run['mode']=='solo' and run['day']!=core.today(): raise HTTPException(409,'This daily edition is closed.')
+        if run['finished'] or (row and (row['points'] is None or (previous and previous['points'] is None))): return snapshot(db,run,row)
+        n=1 if row is None else row['n']+1
+        if run['mode']=='solo': pos=core.daily_ids(db,run['day'])[n-1]
+        else:
+            ids=core.pool_ids(db,False); recent=[r[0] for r in db.execute('SELECT position_id FROM rounds WHERE run_id=? ORDER BY n DESC LIMIT ?',(ident,max(0,len(ids)-1)))]
+            pos=random.SystemRandom().choice([x for x in ids if x not in recent] or ids)
+        now=time.time(); db.execute('INSERT INTO rounds(run_id,n,position_id,started,deadline) VALUES(?,?,?,?,?)',(ident,n,pos,now,now+core.SECONDS if run['timed'] else None))
+        return snapshot(db,run,last_round(db,run))
+
+class Submit(BaseModel):
+    round:int=Field(ge=1)
+    move:str|None=Field(default=None,max_length=5)
+
+@app.post('/api/runs/{ident}/submit')
+def submit(ident:str,body:Submit,request:Request):
+    with core.tx() as db:
+        run=getrun(db,ident,request); row=last_round(db,run)
+        if not row or row['n']!=body.round: raise HTTPException(409,'Round changed. Refresh your run.')
+        if row['points'] is None:
+            if run['mode']=='solo' and run['day']!=core.today(): raise HTTPException(409,'This daily edition is closed.')
+            if body.move is not None and (row['deadline'] is None or time.time()<row['deadline']):
+                fen=db.execute('SELECT fen FROM positions WHERE id=?',(row['position_id'],)).fetchone()[0]
+                try: chess.Board(fen).parse_uci(body.move)
+                except ValueError: raise HTTPException(400,'Illegal move.')
+            try: core.finish_round(db,run,row,body.move,time.time())
+            except ValueError as e: raise HTTPException(400,str(e))
+        return snapshot(db,getrun(db,ident,request),last_round(db,run))
+
+@app.get('/api/leaderboard')
+def leaderboard(timed:bool=False):
+    with core.tx() as db:
+        rows=db.execute('''SELECT u.username,SUM(q.points) AS score, SUM(CASE WHEN q.points=100 THEN 1 ELSE 0 END) AS best, ROUND(SUM(q.elapsed),2) AS seconds FROM runs r JOIN users u ON u.id=r.user_id JOIN rounds q ON q.run_id=r.id WHERE r.mode='solo' AND r.day=? AND r.timed=? AND r.finished IS NOT NULL AND u.username IS NOT NULL GROUP BY r.id ORDER BY score DESC,best DESC,u.username ASC LIMIT 100''',(core.today(),int(timed))).fetchall()
+        entries=[]
+        for i,r in enumerate(rows):
+            rank=entries[-1]['rank'] if entries and (r['score'],r['best'])==(entries[-1]['score'],entries[-1]['best']) else i+1
+            entries.append({'rank':rank,**dict(r)})
+        return {'day':core.today(),'timed':timed,'entries':entries}

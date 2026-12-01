@@ -1,0 +1,60 @@
+import json, shutil
+import pytest
+chess=pytest.importorskip('chess')
+from fastapi.testclient import TestClient
+from bestmove import core
+from bestmove.app import app
+from bestmove.prepare import candidates,analyse
+import chess.engine
+
+@pytest.fixture
+def client(tmp_path,monkeypatch):
+    monkeypatch.setattr(core,'DB',tmp_path/'test.db'); core.init()
+    board=chess.Board(); moves=[]
+    for m in board.legal_moves:
+        next_board=board.copy(); next_board.push(m)
+        moves.append({'uci':m.uci(),'san':board.san(m),'cp':0,'mate':None,'expectation':.5,'pv':[{'uci':m.uci(),'san':board.san(m),'fen':next_board.fen()}]})
+    with core.tx() as db:
+        for i in range(40): db.execute('INSERT INTO positions VALUES(?,?,?,?,?)',(str(i),board.fen(),json.dumps({'white':'Test','black':'Test','date':'?','played':'e4'}),json.dumps(moves),'fixture'))
+    with TestClient(app) as c: yield c
+
+def test_flow(client):
+    assert client.get('/api/me').json()['guest']
+    assert client.post('/api/register',json={'username':'tester','password':'strong password 123'}).status_code==200
+    r=client.post('/api/runs',json={}).json(); ident=r['id']; assert not r['timed'] and r['total']==5
+    for n in range(1,6):
+        r=client.post(f'/api/runs/{ident}/next',json={}).json(); assert r['round']==n and r['result'] is None and 'source' not in r
+        assert client.post(f'/api/runs/{ident}/submit',json={'round':n,'move':'e2e5'}).status_code==400
+        r=client.post(f'/api/runs/{ident}/submit',json={'round':n,'move':'e2e4'}).json(); assert r['result']['points']==100; assert r['result']['social']['total']==1
+    assert r['finished'] and r['score']==500
+    assert client.get('/api/leaderboard').json()['entries'][0]['score']==500
+    assert client.post('/api/runs',json={}).json()['id']==ident
+    client.post('/api/logout',json={}); client.get('/api/me'); assert client.get(f'/api/runs/{ident}').status_code==404
+    assert client.post('/api/login',json={'username':'tester','password':'strong password 123'}).status_code==200
+    assert client.get(f'/api/runs/{ident}').json()['score']==500
+    assert client.get('/pieces/K.svg').headers['content-type'].startswith('image/svg+xml')
+
+def test_starter():
+    pool=list(candidates([core.ROOT/'data'/'starter.pgn'],100)); assert len(pool)>=32 and len({s['white'] for _,s in pool})==4
+    assert all(b.is_valid() and b.legal_moves.count()>=3 for b,_ in pool)
+
+def test_real_engine():
+    import os
+    path=shutil.which('stockfish') or '/usr/games/stockfish'
+    if not os.path.exists(path): pytest.skip('Stockfish not installed')
+    b=chess.Board()
+    with chess.engine.SimpleEngine.popen_uci(path) as engine:
+        result=analyse(engine,b,8)
+    assert len(result)==20 and all(x['pv'] for x in result)
+
+def test_one_daily_even_with_timer(client):
+    client.get('/api/me')
+    a=client.post('/api/runs',json={'mode':'solo','timed':True}).json()
+    b=client.post('/api/runs',json={'mode':'solo','timed':False}).json()
+    assert a['id']==b['id'] and not a['timed']
+    r=client.post(f"/api/runs/{a['id']}/next",json={}).json()
+    assert r['deadline'] is None and r['result'] is None
+    first=client.post(f"/api/runs/{a['id']}/submit",json={'round':1,'move':'e2e4'}).json()
+    second=client.post(f"/api/runs/{a['id']}/submit",json={'round':1,'move':'d2d4'}).json()
+    assert first['result']['move']==second['result']['move']=='e2e4'
+    assert second['result']['social']['total']==1
