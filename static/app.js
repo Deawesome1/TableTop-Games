@@ -13,8 +13,8 @@ function page(name){if(name!=='rooms')window.BestMoveRooms?.stop();document.body
 function timed(){return $('timedPractice').checked;}
 const dailyMode=m=>m==='daily'||m==='solo';
 const endlessMode=m=>m==='endless'||m==='unlimited';
-function grade(s){return s===100?'Best move':s>=95?'Very good':s>=85?'Good':s>=70?'Okay':s>=35?'Inaccuracy':'Blunder';}
-function gradeClass(s){return s===100?'best':s>=85?'good':s>=70?'okay':s>=35?'inaccuracy':'blunder';}
+function grade(s){return s>=98?'Excellent':s>=95?'Great':s>=85?'Good':s>=70?'Okay':s>=35?'Inaccuracy':'Blunder';}
+function gradeClass(s,isBest=false){return isBest?'best':s>=85?'good':s>=70?'okay':s>=35?'inaccuracy':'blunder';}
 let hints=true;try{hints=localStorage.getItem('bestmove.hints')!=='off';}catch{}
 function setHints(value){hints=value;$('legalHints').checked=hints;$('hintToggle').textContent=hints?'Hints on':'Hints off';$('hintToggle').setAttribute('aria-pressed',String(hints));try{localStorage.setItem('bestmove.hints',hints?'on':'off');}catch{}if(run?.fen)renderBoard();document.dispatchEvent(new Event('bestmove-settings'));}
 function preview(fen,uci){const map=parse(fen);if(!uci)return map;const from=uci.slice(0,2),to=uci.slice(2,4),p=map[from];if(!p)return map;const white=p===p.toUpperCase();if(p.toLowerCase()==='p'&&from[0]!==to[0]&&!map[to])delete map[to[0]+from[1]];if(p.toLowerCase()==='k'&&Math.abs(files.indexOf(from[0])-files.indexOf(to[0]))===2){const r=from[1],ks=to[0]==='g';map[(ks?'f':'d')+r]=map[(ks?'h':'a')+r];delete map[(ks?'h':'a')+r];}delete map[from];map[to]=uci[4]?(white?uci[4].toUpperCase():uci[4]):p;return map;}
@@ -74,10 +74,10 @@ function update(data){
  stopAnalysis();resetExplanation();$('analysisOutput').textContent='';$('shareStatus').textContent='';
  window.BestMoveClub.clearArrows($('board'));run=data;window.BestMoveClub.round(data);offset=data.server_now*1000-Date.now();clear();line=null;pvIndex=0;page('game');
  $('roundLabel').textContent=(dailyMode(run.mode)?'DAILY EDITION':endlessMode(run.mode)?'UNLIMITED':'SOLO PRACTICE')+(run.round?' · '+run.round+(run.total?' / '+run.total:''):'');
- $('total').textContent=run.scores.length?run.scores.filter(s=>s===100).length+' best · '+run.scores.length+' played':'';$('turn').textContent=run.finished?'Challenge complete':run.closed?'Edition closed':run.fen?run.turn+' to move':'Ready?';
+ $('total').textContent=run.scores.length?(run.best_count??run.grades?.filter(g=>g==='Best move').length??0)+' best · '+run.scores.length+' played':'';$('turn').textContent=run.finished?'Challenge complete':run.closed?'Edition closed':run.fen?run.turn+' to move':'Ready?';
  $('ready').hidden=!!run.fen||run.closed;$('playing').hidden=!run.fen;$('instructions').hidden=!!run.result;$('result').hidden=!run.result;$('submit').hidden=!!run.result||run.closed;$('resetMove').hidden=!!run.result;
  $('sharePanel').hidden=!(run.finished&&dailyMode(run.mode)); $('next').disabled=run.closed&&!run.finished; $('social').hidden=!run.result?.social; if(run.fen&&!run.result)renderBoard();
- if(run.result){const r=run.result,best=r.moves[0];window.BestMoveClub.feedback(r.grade||grade(r.points));$('roundScore').textContent=r.grade||(r.chosen?grade(r.points):'Time expired');$('roundScore').dataset.grade=gradeClass(r.points);$('resultText').textContent=r.chosen?'You: '+r.chosen.san+' · Best: '+best.san:'Best: '+best.san;$('source').textContent=r.source.white+' vs '+r.source.black+' · '+r.source.date+' · Played: '+r.source.played+' · '+r.engine; if(r.source.url&&r.source.url.startsWith('https://lichess.org/training/')){const a=document.createElement('a');a.href=r.source.url;a.textContent=' · Source puzzle';a.target='_blank';a.rel='noopener noreferrer';$('source').append(a);}$('next').textContent=run.finished?(dailyMode(run.mode)?'View rankings →':'Play again →'):'Next position →';showLine(r.chosen||best);renderSocial(false);loadExplanation();}
+ if(run.result){const r=run.result,best=r.moves[0];window.BestMoveClub.feedback(r.grade||grade(r.points));$('roundScore').textContent=r.grade||(r.chosen?(r.rank===1?'Best move':grade(r.points)):'Time expired');$('roundScore').dataset.grade=gradeClass(r.points,r.rank===1);$('resultText').textContent=r.chosen?'You: '+r.chosen.san+' · Best: '+best.san:'Best: '+best.san;$('source').textContent=r.source.white+' vs '+r.source.black+' · '+r.source.date+' · Played: '+r.source.played+' · '+r.engine; if(r.source.url&&r.source.url.startsWith('https://lichess.org/training/')){const a=document.createElement('a');a.href=r.source.url;a.textContent=' · Source puzzle';a.target='_blank';a.rel='noopener noreferrer';$('source').append(a);}$('next').textContent=run.finished?(dailyMode(run.mode)?'View rankings →':'Play again →'):'Next position →';showLine(r.chosen||best);renderSocial(false);loadExplanation();}
  tick();
 }
 async function reveal(data){
@@ -142,7 +142,7 @@ $('analyse').onclick=()=>act(async()=>{
  }};current.postMessage('uci');
 });
 $('share').onclick=async()=>{
- const tiles=run.scores.map(s=>s===100?'🟩':s>=75?'🟨':s>=45?'🟧':'🟥').join('');const message='best-move. '+run.day+'\n'+run.scores.map(grade).join(' · ')+'\n'+tiles;
+ const tiles=(run.grades||run.scores.map(grade)).map(g=>g==='Best move'?'★':['Excellent','Great','Good'].includes(g)?'🟩':g==='Okay'?'🟨':g==='Inaccuracy'?'🟧':'🟥').join('');const message='best-move. '+run.day+'\n'+(run.grades||run.scores.map(grade)).join(' · ')+'\n'+tiles;
  try{await navigator.clipboard.writeText(message);$('shareStatus').textContent='Copied.';}catch{$('shareStatus').textContent=message;}
 };
 let explanationReport=null, explanationKey=0, explanationController=null, coachController=null;
@@ -155,23 +155,10 @@ function resetExplanation(){
  if(explanationController)explanationController.abort();
  if(coachController)coachController.abort();
  explanationReport=null;
- $('shortExplanation').textContent='';$('explainEvidence').replaceChildren();$('coachAnswer').textContent='';$('coachMethod').textContent='';$('coachQuestion').value='';$('coachAsk').disabled=false;tab('Summary');
+ $('shortExplanation').textContent='';$('humanizedExplanation').textContent='';$('explainEvidence').replaceChildren();$('coachAnswer').textContent='';$('coachMethod').textContent='';$('coachQuestion').value='';$('coachAsk').disabled=false;tab('Summary');
 }
 function explanationPath(){return '/api/runs/'+encodeURIComponent(run.id)+'/rounds/'+run.round;}
-function concise(data){
- const best=data.best,chosen=data.chosen;
- if(!chosen)return 'Time ran out. Review '+best.san+' before the next position.';
- if(chosen.uci===best.uci)return 'You found the strongest move. Nicely played.';
- if(data.score===100)return 'Your move is just as good for scoring purposes. Nicely played.';
- const b=best.steps[0],reply=chosen.steps[1],facts=data.evidence;
- if(best.mate>0&&!(chosen.mate>0))return 'The engine found a forced mate with '+best.san+'. Your move misses that line.';
- if(b?.capture&&reply?.capture)return best.san+' captures a '+b.capture+'. After your move, the engine suggests '+reply.san+', capturing a '+reply.capture+'.';
- const compare=facts.find(x=>x.id==='material-compare');
- if(compare){const steps=Math.min(best.steps.length,chosen.steps.length,6);const a=best.steps[steps-1].material_change,b=chosen.steps[steps-1].material_change;if(a>b)return 'The engine line leaves you with a better material balance than your move. Replay both to see the difference.';}
- if(b?.capture)return best.san+' captures a '+b.capture+'. The engine prefers that continuation.';
- if(reply?.check)return 'After '+chosen.san+', '+reply.san+' gives check. The engine prefers '+best.san+'.';
- return 'The engine prefers '+best.san+(reply?' and suggests '+reply.san+' after your move':'')+'. Replay the lines to compare.';
-}
+function concise(data){return data.summary||'Replay the two engine lines to compare the moves.';}
 async function loadExplanation(){
  if(!run?.result)return;
  if(explanationReport)return;
@@ -184,6 +171,7 @@ async function loadExplanation(){
   if(key!==explanationKey)return;
   explanationReport=data;
   $('shortExplanation').textContent=concise(data);
+  $('humanizedExplanation').textContent=data.humanized||data.summary||'';
   const fragment=document.createDocumentFragment();
   for(const fact of data.evidence){const p=document.createElement('p');p.textContent=fact.text;fragment.append(p);}
   $('explainEvidence').replaceChildren(fragment);
@@ -207,6 +195,7 @@ async function askCoach(question){
  finally{if(key===explanationKey&&coachController===controller)$('coachAsk').disabled=false;}
 }
 $('tabSummary').onclick=()=>tab('Summary');$('tabMoves').onclick=()=>tab('Moves');$('tabCoach').onclick=()=>tab('Coach');
+$('humanizeBtn').onclick=()=>{tab('Coach');if(!explanationReport)loadExplanation();};
 $('showChosenLine').onclick=()=>{if(run?.result?.chosen)showLine(run.result.chosen);};
 $('showBestLine').onclick=()=>{if(run?.result?.moves?.length)showLine(run.result.moves[0]);};
 $('coachForm').onsubmit=e=>{e.preventDefault();const question=$('coachQuestion').value.trim();if(question)askCoach(question);};

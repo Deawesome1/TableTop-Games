@@ -35,7 +35,7 @@ def main():
                             body=r.request.post_data_json; next_calls.append(body)
                             data=state(); data['starts_at']=data['server_now']+(2.4 if body.get('intro') else 0); data['deadline']=data['starts_at']+25
                         elif path.endswith('/submit'): data=state(True)
-                        elif path.endswith('/explanation'): data={'score':100,'best':state(True)['result']['chosen']|{'steps':[]},'chosen':state(True)['result']['chosen']|{'steps':[]},'evidence':[]}
+                        elif path.endswith('/explanation'): data={'score':100,'best':state(True)['result']['chosen']|{'steps':[]},'chosen':state(True)['result']['chosen']|{'steps':[]},'evidence':[],'summary':'Nice work! The move controls the center.','humanized':'The pawn moves to e4 and controls the middle of the board.'}
                         else: data=state()
                         r.fulfill(json=data)
                     page.route('**/api/**',route)
@@ -102,6 +102,10 @@ def main():
                     page.locator('#submit').click()
                     page.locator('#roundScore').wait_for()
                     assert page.locator('#roundScore').inner_text()=='Best move'
+                    page.locator('#humanizeBtn').click()
+                    assert page.locator('#humanizedExplanation').is_visible()
+                    page.wait_for_function("document.querySelector('#humanizedExplanation').textContent.includes('middle of the board')")
+                    assert page.locator('#board').is_visible()
                     page.locator('#tabMoves').click()
                     reviewed=page.locator('#board').bounding_box()
                     assert all(abs(reviewed[k]-original_board[k])<.1 for k in ('x','y','width','height')), (size,reviewed,original_board)

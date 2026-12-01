@@ -14,6 +14,7 @@ def client(tmp_path,monkeypatch):
     for m in board.legal_moves:
         next_board=board.copy(); next_board.push(m)
         moves.append({'uci':m.uci(),'san':board.san(m),'cp':0,'mate':None,'expectation':.5,'pv':[{'uci':m.uci(),'san':board.san(m),'fen':next_board.fen()}]})
+    moves.sort(key=lambda m:m['uci']!='e2e4')
     with core.tx() as db:
         for i in range(40): db.execute('INSERT INTO positions VALUES(?,?,?,?,?)',(str(i),board.fen(),json.dumps({'white':'Test','black':'Test','date':'?','played':'e4','pool':'everyday'}),json.dumps(moves),'fixture'))
     with TestClient(app) as c: yield c
@@ -99,10 +100,10 @@ def test_daily_progress(client):
     client.get('/api/me')
     assert client.get('/api/me').json()['daily_progress'] is None
     r=client.post('/api/runs',json={}).json()
-    assert client.get('/api/me').json()['daily_progress']=={'finished':False,'scores':[]}
+    assert client.get('/api/me').json()['daily_progress']=={'finished':False,'scores':[],'grades':[]}
     client.post(f"/api/runs/{r['id']}/next",json={})
     client.post(f"/api/runs/{r['id']}/submit",json={'round':1,'move':'e2e4'})
-    assert client.get('/api/me').json()['daily_progress']=={'finished':False,'scores':[100]}
+    assert client.get('/api/me').json()['daily_progress']=={'finished':False,'scores':[100],'grades':['Best move']}
 
 
 def test_intro_is_bounded_and_cannot_restart(client,monkeypatch):
@@ -168,3 +169,20 @@ def test_exhibition_uses_practice_pool(client):
         assert practice.isdisjoint(core.pool_ids(db,True,True))
         allowed={db.execute('SELECT fen FROM positions WHERE id=?',(p,)).fetchone()[0] for p in practice}
         assert set(data['positions'])<=allowed
+
+
+def test_unique_top_move_and_counts(client):
+    client.get('/api/me')
+    client.post('/api/register',json={'username':'excellent','password':'strong password 123'})
+    ident=client.post('/api/runs',json={}).json()['id']
+    for n in range(1,6):
+        client.post(f'/api/runs/{ident}/next',json={})
+        r=client.post(f'/api/runs/{ident}/submit',json={'round':n,'move':'e2e4' if n==1 else 'd2d4'}).json()
+        grades=[m['grade'] for m in r['result']['moves']]
+        assert grades.count('Best move')==1
+        assert r['result']['grade']==('Best move' if n==1 else 'Excellent')
+    assert r['best_count']==1 and r['score']==500
+    assert r['grades']==['Best move']+['Excellent']*4
+    assert client.get('/api/leaderboard').json()['entries'][0]['best']==1
+    report=client.get(f'/api/runs/{ident}/rounds/5/explanation').json()
+    assert report['grade']=='Excellent' and 'strong alternative' in report['humanized']

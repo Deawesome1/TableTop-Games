@@ -138,10 +138,11 @@ def finish_round(db, run, row, move, now):
     if run['total'] is not None and row['n']==run['total']:
         db.execute('UPDATE runs SET finished=? WHERE id=?',(now,run['id']))
 
-def grade(score, submitted=True):
+def grade(score, submitted=True, *, is_best=False):
     if not submitted: return 'Time expired'
-    if score==100: return 'Best move'
-    if score>=95: return 'Very good'
+    if is_best: return 'Best move'
+    if score>=98: return 'Excellent'
+    if score>=95: return 'Great'
     if score>=85: return 'Good'
     if score>=70: return 'Okay'
     if score>=35: return 'Inaccuracy'

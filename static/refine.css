@@ -62,3 +62,5 @@ html[data-dark="on"] #roundScore[data-grade="blunder"]{color:#f09a91}
 @media(max-width:680px){body header,body.atHome header{padding:5px 8px;gap:4px}body header .brand{font-size:21px}body header nav{gap:1px;flex-wrap:wrap}body header nav button{font-size:.7rem;padding:4px;min-height:30px}#settingsBtn{min-width:28px}.roomLayout{grid-template-columns:1fr}.clubSecondary button{flex:1 1 45%}}
 
 #heroPlaceholder{width:100%;grid-column:1;grid-row:4 / span 4}body.launching header nav{pointer-events:none}body.launching header .brand{pointer-events:none}
+
+#humanizeBtn{min-height:34px;padding:5px 12px;font-size:.84rem}#humanizedExplanation{white-space:pre-line;line-height:1.55;font-size:.94rem;margin:9px 0 14px}#coachTab h3{font-size:1.15rem}

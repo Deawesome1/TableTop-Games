@@ -70,8 +70,9 @@ def test_community_counts(db):
 
 
 def test_grades():
-    assert [core.grade(x) for x in [0,35,70,85,95,100]]==['Blunder','Inaccuracy','Okay','Good','Very good','Best move']
+    assert [core.grade(x) for x in [0,35,70,85,95,100]]==['Blunder','Inaccuracy','Okay','Good','Great','Excellent']
     assert core.grade(0,False)=='Time expired'
+    assert core.grade(100,is_best=True)=='Best move'
 
 def test_everyday_excludes_legacy(db):
     with core.tx() as c:

@@ -52,3 +52,32 @@ def test_illegal_pv_not_repeated():
     e=entry(b,['e2e4'],.5)
     e['pv'].append({'uci':'e7e2','san':'fake'})
     assert len(facts_for_line(b,e)['steps'])==1
+
+
+def test_best_explains_concrete_chess_features():
+    b=chess.Board()
+    good=entry(b,['g1f3','g8f6'],.55)
+    other=entry(b,['a2a3','e7e5'],.4)
+    r=explain(b.fen(),[good,other],good['uci'])
+    assert r['grade']=='Best move'
+    assert 'develops a knight' in r['summary']
+    assert 'knight from g1 to f3' in r['humanized']
+    assert 'middle of the board' in r['humanized']
+
+def test_blunder_explains_both_choices():
+    b=chess.Board('4k3/8/8/3q4/4P3/8/8/4K3 w - - 0 1')
+    good=entry(b,['e4d5','e8d7'],.9)
+    bad=entry(b,['e1f1','d5e4'],.2)
+    r=explain(b.fen(),[good,bad],bad['uci'])
+    assert r['grade']=='Blunder'
+    assert 'captures your pawn' in r['summary']
+    assert 'capture the queen on d5' in r['humanized']
+    assert 'capture the pawn on e4' in r['humanized']
+
+def test_equal_grade_is_not_best():
+    b=chess.Board()
+    a=entry(b,['e2e4','e7e5'],.51)
+    c=entry(b,['d2d4','d7d5'],.51)
+    r=explain(b.fen(),[a,c],c['uci'])
+    assert r['grade']=='Excellent'
+    assert 'no clear mistake' in r['summary']
