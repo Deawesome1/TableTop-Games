@@ -7,18 +7,27 @@ import chess.engine
 from . import core
 
 
-def candidates(paths, max_games):
+def candidates(paths, max_games, everyday=False):
     for path in paths:
         with open(path, encoding='utf-8-sig', errors='replace') as file:
             for _ in range(max_games):
                 game=chess.pgn.read_game(file)
                 if game is None: break
                 if game.errors or game.headers.get('Variant','Standard') not in ('Standard','Chess'): continue
+                if everyday:
+                    try: ratings=[int(game.headers[k]) for k in ('WhiteElo','BlackElo')]
+                    except (KeyError,ValueError): continue
+                    if not all(1000<=r<=1800 for r in ratings) or abs(ratings[0]-ratings[1])>350: continue
+                    if any(game.headers.get(k) for k in ('WhiteTitle','BlackTitle')): continue
+                    if not any(x in game.headers.get('Event','').lower() for x in ('blitz','rapid','classical')): continue
                 board=game.board()
                 if board.chess960 or type(board) is not chess.Board: continue
                 for move in game.mainline_moves():
                     if board.ply()>=12 and not board.is_repetition(2) and board.halfmove_clock<80 and board.is_valid() and not board.is_game_over() and board.legal_moves.count()>=3 and board.ply()%3==0:
+                        if everyday and not (10<=board.ply()<=42 and len(board.piece_map())>=20 and not board.is_check() and board.legal_moves.count()>=12):
+                            board.push(move); continue
                         source={'white':game.headers.get('White','?'),'black':game.headers.get('Black','?'),'event':game.headers.get('Event','?'),'date':game.headers.get('Date','?'),'site':game.headers.get('Site','?'),'played':board.san(move),'ply':board.ply()}
+                        if everyday: source.update(pool='everyday',ratings=ratings)
                         yield board.copy(stack=False),source
                     board.push(move)
 
@@ -65,6 +74,7 @@ def main():
     parser.add_argument('--pgn',type=Path,nargs='+',default=[core.ROOT/'data'/'starter.pgn'])
     parser.add_argument('--puzzles',type=Path,nargs='*',default=[],help='Lichess CSV or CSV.bz2')
     parser.add_argument('--max-puzzles',type=int,default=5000)
+    parser.add_argument('--everyday',action='store_true',help='Only ordinary rated human games, 1000–1800')
     parser.add_argument('--verify',action='store_true',help='Reject positions whose high-scoring moves change at depth +2')
     parser.add_argument('--limit',type=int,default=32,help='Maximum new analyzed positions')
     parser.add_argument('--depth',type=int,default=14)
@@ -76,12 +86,12 @@ def main():
     core.init()
     pool={}
     from itertools import chain
-    for board,source in chain(candidates(args.pgn,args.max_games),puzzle_candidates(args.puzzles,args.max_puzzles)):
+    for board,source in chain(candidates(args.pgn,args.max_games,args.everyday),([] if args.everyday else puzzle_candidates(args.puzzles,args.max_puzzles))):
         ident=hashlib.sha256(' '.join(board.fen().split()[:4]).encode()).hexdigest()[:24]
         pool.setdefault(ident,(board,source))
     with core.tx() as db:
         existing={r[0] for r in db.execute('SELECT id FROM positions')}
-        engines={r[0] for r in db.execute('SELECT DISTINCT engine FROM positions')}
+        engines={r['engine'] for r in db.execute('SELECT source,engine FROM positions') if (json.loads(r['source']).get('pool')=='everyday')==args.everyday}
     ids=list(set(pool)-existing); ids.sort(); random.Random(args.seed).shuffle(ids)
     if not ids: print('No new positions.'); return
     with chess.engine.SimpleEngine.popen_uci(args.engine) as engine:
@@ -94,18 +104,29 @@ def main():
             if accepted>=args.limit: break
             board,source=pool[ident]
             analysis=analyse(engine,board,args.depth)
-            if not quality(analysis): continue
+            if args.everyday:
+                best=analysis[0]
+                # Avoid lopsided, forced-mate, or essentially uninformative positions.
+                if best['mate'] is not None or best['cp'] is None or abs(best['cp'])>300: continue
+                if min(core.points(best,m) for m in analysis)>70: continue
+            elif not quality(analysis): continue
             if args.verify:
                 deeper=analyse(engine,board,args.depth+2)
                 first={m['uci'] for m in analysis if core.points(analysis[0],m)>=95}
                 second={m['uci'] for m in deeper if core.points(deeper[0],m)>=95}
-                if first!=second or not quality(deeper): continue
+                if first!=second or (not args.everyday and not quality(deeper)): continue
+                if args.everyday and (deeper[0]['mate'] is not None or deeper[0]['cp'] is None or abs(deeper[0]['cp'])>300 or min(core.points(deeper[0],m) for m in deeper)>70): continue
                 analysis=deeper
             with core.tx() as db:
                 db.execute('INSERT OR IGNORE INTO positions VALUES(?,?,?,?,?)',(ident,board.fen(),json.dumps(source),json.dumps(analysis),version))
             accepted+=1
             print(f'{accepted}/{args.limit} {source["white"]} – {source["black"]} | {board.fullmove_number} | {analysis[0]["san"]}',flush=True)
     with core.tx() as db: print(f'Accepted {accepted}; daily pool {len(core.pool_ids(db,True))}; practice pool {len(core.pool_ids(db,False))}.')
+    if args.everyday:
+        with core.tx() as db:
+            d,p=len(core.pool_ids(db,True,True)),len(core.pool_ids(db,False,True))
+        print(f'Everyday pool: {d} daily, {p} practice.')
+        if min(d,p)<5: raise SystemExit('Everyday bank needs at least five positions in each pool. Import more games.')
     print('Start the web server; at least five unused daily positions are required.')
 
 if __name__=='__main__': main()

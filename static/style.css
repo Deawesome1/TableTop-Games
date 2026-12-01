@@ -3,3 +3,65 @@
 @media(max-width:740px){main{margin:18px auto;padding:0 14px}.gamegrid,.modes{grid-template-columns:1fr}header{padding:10px 14px;gap:4px}.brand{font-size:30px}nav button{font-size:.85rem;padding:7px}.modes article{padding:20px}.gamehead h2{font-size:1.5rem}.gamegrid{gap:10px}.board{border-width:3px}.gamehead{margin-bottom:10px}}
 
 .explainPanel{border-block:1px solid var(--border);padding:14px 0;margin:14px 0}.explainFact{border-bottom:1px solid var(--border);padding:8px 0}.explainFact strong{font:650 .72rem system-ui,sans-serif;text-transform:uppercase;letter-spacing:.08em;color:var(--accent)}.explainFact p{margin:4px 0;font-size:.92rem}.coachSuggestions{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.coachSuggestions button{font-size:.78rem;padding:6px 9px;min-height:36px}#coachForm{margin-top:8px}#coachForm input{margin-bottom:8px}#coachAnswer{white-space:pre-wrap;overflow-wrap:anywhere}#coachMethod{font-size:.78rem}
+
+/* Fixed-height gameplay shell. Only the review surface scrolls. */
+.srOnly{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+body.inGame{height:100vh;height:100dvh;overflow:hidden;display:flex;flex-direction:column}
+body.inGame header{flex:none;width:100%;padding:7px 16px;min-height:48px}
+body.inGame header .brand{font-size:28px}
+body.inGame footer{display:none}
+body.inGame main{flex:1;min-height:0;width:100%;max-width:1200px;display:flex;flex-direction:column;margin:0 auto;padding:8px 16px;position:relative}
+body.inGame #appearancePanel:not([open]){display:none}
+body.inGame #appearancePanel[open]{position:absolute;z-index:12;top:3px;right:12px;left:auto;width:min(420px,calc(100% - 24px));max-height:90%;overflow:auto;box-shadow:0 8px 24px #0003}
+body.inGame #notice:not(:empty){padding:5px;margin:0 0 4px;font-size:.85rem;flex:none}
+#game:not([hidden]){display:flex;flex:1;min-height:0;flex-direction:column}
+.gamehead{flex:none;margin:0 0 6px;gap:8px}
+.gamehead h2{margin:0;font-size:clamp(1.15rem,2.5vw,1.7rem)}
+.gameMeta{display:flex;align-items:center;gap:10px}
+#total{font-size:.8rem;margin:0;color:var(--muted);white-space:nowrap}
+#clock{min-width:56px;font-size:1.5rem;font-variant-numeric:tabular-nums}
+.gamegrid:not([hidden]){display:grid;flex:1;min-height:0;grid-template-columns:minmax(0,1.35fr) minmax(240px,.85fr);gap:16px;align-items:stretch}
+.boardColumn{min-height:0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;container-type:size}
+.boardColumn .board{width:min(100cqw,calc(100cqh - 62px));max-width:100%;aspect-ratio:1;flex:none;touch-action:none}
+.boardControls{display:flex;justify-content:center;align-items:center;gap:5px;flex:none;max-width:100%}
+.boardControls button{padding:6px 10px;min-height:34px;font-size:.82rem;white-space:nowrap}
+#promotion{position:absolute;bottom:8px;left:10px;z-index:10;background:var(--panel);padding:8px;border:1px solid var(--border)}
+.reviewPane{min-height:0;min-width:0;overflow:hidden;display:flex;flex-direction:column;padding:12px}
+#result:not([hidden]){display:flex;flex:1;min-height:0;flex-direction:column;gap:8px}
+.reviewHeader{flex:none}.reviewHeader h2{font-size:clamp(1.5rem,4vw,2.2rem);line-height:1.1;margin:0}
+#resultText{margin:5px 0;font:600 .93rem system-ui,sans-serif}
+#roundScore[data-grade="best"],#roundScore[data-grade="good"]{color:#386331}
+#roundScore[data-grade="okay"]{color:#756324}
+#roundScore[data-grade="inaccuracy"]{color:#a36122}
+#roundScore[data-grade="blunder"]{color:#a53b30}
+.reviewTabs{display:flex;gap:4px;flex:none;border-bottom:1px solid var(--border)}
+.reviewTabs button{flex:1;min-height:33px;border:0;border-bottom:3px solid transparent;background:transparent;padding:5px;font-size:.85rem}
+.reviewTabs button[aria-pressed="true"]{border-bottom-color:var(--accent);color:var(--accent)}
+.reviewScroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding-right:3px}
+.reviewScroll p{margin:8px 0;font-size:.92rem}
+.reviewScroll details{margin:6px 0}
+#next{flex:none;width:100%;min-height:38px;padding:7px}
+#social{padding:6px 0;margin:8px 0}
+.movelist{max-height:none;overflow:visible}
+.moveRow{grid-template-columns:1fr 1fr;padding:7px;min-height:33px;font-size:.85rem}
+#movesTab .actions{margin:4px 0;gap:4px}
+#movesTab .actions button{min-height:30px;padding:4px 8px}
+#coachForm{display:flex;align-items:center;gap:4px}
+#coachForm input{margin:0;min-width:0}
+#coachForm button{min-height:35px;padding:5px 8px}
+.dragGhost{position:fixed;z-index:100;pointer-events:none;transform:translate(-50%,-50%) scale(1.08);object-fit:contain}
+.dragOrigin{opacity:.25}
+.hintSetting{display:block;margin-top:10px;font:600 .8rem system-ui,sans-serif}
+@supports not (width:1cqw){.boardColumn .board{width:min(100%,calc(100vh - 180px));width:min(100%,calc(100dvh - 180px))}}
+@media(max-width:680px) and (orientation:portrait){
+ body.inGame main{padding:5px 8px}body.inGame header{padding:3px 8px;min-height:40px}
+ body.inGame header .brand{font-size:24px}body.inGame header nav button{min-height:32px;padding:3px 5px;font-size:.75rem}
+ .gamegrid:not([hidden]){grid-template-columns:1fr;grid-template-rows:minmax(0,1.35fr) minmax(0,1fr);gap:6px}
+ .boardColumn .board{width:min(100cqw,calc(100cqh - 38px))}
+ .boardColumn{gap:3px}.boardControls button{padding:4px 8px;min-height:29px;font-size:.75rem}
+ .reviewPane{padding:7px}.reviewHeader h2{font-size:1.35rem}
+ #result:not([hidden]){gap:4px}.reviewTabs button{min-height:25px;padding:2px}
+ #next{min-height:31px;padding:3px}#clock{font-size:1.15rem}#total{font-size:.7rem}
+ .gamehead{margin-bottom:3px}.gamehead .eyebrow{margin:0;font-size:.65rem}
+}
+@media(max-height:480px) and (orientation:landscape){body.inGame header{padding:2px 8px;min-height:32px}body.inGame main{padding:2px 8px}.gamehead h2{font-size:1rem}.gamehead .eyebrow{margin:0}.gamegrid:not([hidden]){gap:5px}.boardControls button{min-height:26px;padding:3px 6px}.boardColumn .board{width:min(100cqw,calc(100cqh - 36px))}.reviewPane{padding:5px}.reviewHeader h2{font-size:1.2rem}}

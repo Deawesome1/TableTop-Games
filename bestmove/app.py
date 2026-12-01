@@ -61,8 +61,8 @@ def me(request:Request,response:Response):
         if not u:
             ident=core.uid(); db.execute('INSERT INTO users VALUES(?,?,?,?)',(ident,None,None,time.time())); cookie(response,core.new_session(db,ident)); u=db.execute('SELECT * FROM users WHERE id=?',(ident,)).fetchone()
         stats=db.execute('SELECT COUNT(*) AS rounds,COALESCE(SUM(points),0) AS points,COALESCE(AVG(points),0) AS average FROM rounds JOIN runs ON runs.id=rounds.run_id WHERE runs.user_id=? AND points IS NOT NULL',(u['id'],)).fetchone()
-        runs=[dict(r) for r in db.execute("SELECT id,mode,timed,day,finished FROM runs WHERE user_id=? AND finished IS NULL AND (mode!='solo' OR day=?) ORDER BY created DESC LIMIT 10",(u['id'],core.today()))]
-        return {**public(u),'stats':dict(stats),'active':runs,'pool':db.execute('SELECT count(*) FROM positions').fetchone()[0], 'streak':core.streak([r[0] for r in db.execute("SELECT day FROM runs WHERE user_id=? AND mode='solo' AND finished IS NOT NULL",(u['id'],))],core.today()), 'day':core.today()}
+        runs=[dict(r) for r in db.execute("SELECT id,mode,timed,day,finished FROM runs WHERE user_id=? AND finished IS NULL AND mode IN ('daily','casual','endless') AND (mode!='daily' OR day=?) ORDER BY created DESC LIMIT 10",(u['id'],core.today()))]
+        return {**public(u),'stats':dict(stats),'active':runs,'pool':len(core.pool_ids(db,True,True))+len(core.pool_ids(db,False,True)), 'streak':core.streak([r[0] for r in db.execute("SELECT day FROM runs WHERE user_id=? AND mode IN ('solo','daily') AND finished IS NOT NULL",(u['id'],))],core.today()), 'day':core.today()}
 
 class Auth(BaseModel):
     username:str=Field(min_length=3,max_length=24)
@@ -113,8 +113,8 @@ def logout(request:Request,response:Response):
     response.delete_cookie('bm_session',path='/'); return {'ok':True}
 
 class Start(BaseModel):
-    mode:str='solo'
-    timed:bool=False
+    mode:str='daily'
+    timed:bool=True
 
 def getrun(db,ident,request):
     u=user(db,request)
@@ -125,13 +125,13 @@ def getrun(db,ident,request):
 def last_round(db,run): return db.execute('SELECT * FROM rounds WHERE run_id=? ORDER BY n DESC LIMIT 1',(run['id'],)).fetchone()
 
 def snapshot(db,run,row=None):
-    out={'id':run['id'],'mode':run['mode'],'timed':bool(run['timed']),'total':run['total'],'day':run['day'],'finished':run['finished'] is not None,'server_now':time.time(),'score':db.execute('SELECT COALESCE(SUM(points),0) FROM rounds WHERE run_id=?',(run['id'],)).fetchone()[0], 'scores':[r[0] for r in db.execute('SELECT points FROM rounds WHERE run_id=? AND points IS NOT NULL ORDER BY n',(run['id'],))], 'closed':run['mode']=='solo' and run['day']!=core.today()}
+    out={'id':run['id'],'mode':run['mode'],'timed':bool(run['timed']),'total':run['total'],'day':run['day'],'finished':run['finished'] is not None,'server_now':time.time(),'score':db.execute('SELECT COALESCE(SUM(points),0) FROM rounds WHERE run_id=?',(run['id'],)).fetchone()[0], 'scores':[r[0] for r in db.execute('SELECT points FROM rounds WHERE run_id=? AND points IS NOT NULL ORDER BY n',(run['id'],))], 'closed':run['mode'] in ('solo','daily') and run['day']!=core.today()}
     if row is None: return out
     pos=db.execute('SELECT * FROM positions WHERE id=?',(row['position_id'],)).fetchone()
     board=chess.Board(pos['fen']); out.update({'round':row['n'],'fen':pos['fen'],'turn':'White' if board.turn else 'Black','deadline':row['deadline'],'legal':[m.uci() for m in board.legal_moves] if row['points'] is None else [],'result':None})
     if row['points'] is not None:
         analysis=json.loads(pos['analysis']); chosen=next((x for x in analysis if x['uci']==row['move']),None)
-        out['result']={'points':row['points'],'move':row['move'],'chosen':chosen,'rank':next((i+1 for i,x in enumerate(analysis) if x['uci']==row['move']),None),'moves':[{**x,'points':core.points(analysis[0],x)} for x in analysis],'source':json.loads(pos['source']),'engine':pos['engine'],'elapsed':row['elapsed'],'social':core.distribution(db,run,row)}
+        out['result']={'points':row['points'],'grade':core.grade(row['points'],row['move'] is not None),'move':row['move'],'chosen':chosen,'rank':next((i+1 for i,x in enumerate(analysis) if x['uci']==row['move']),None),'moves':[{**x,'points':core.points(analysis[0],x),'grade':core.grade(core.points(analysis[0],x))} for x in analysis],'source':json.loads(pos['source']),'engine':pos['engine'],'elapsed':row['elapsed'],'social':core.distribution(db,run,row)}
     return out
 
 def expire(db,run,row):
@@ -141,23 +141,25 @@ def expire(db,run,row):
 
 @app.post('/api/runs')
 def start(body:Start,request:Request):
-    if body.mode not in ('solo','practice','unlimited'): raise HTTPException(400,'Invalid mode.')
+    modes={'solo':'daily','daily':'daily','practice':'casual','casual':'casual','unlimited':'endless','endless':'endless'}
+    if body.mode not in modes: raise HTTPException(400,'Invalid mode.')
+    mode=modes[body.mode]
+    timed=True if mode=='daily' else body.timed
+    day=core.today() if mode=='daily' else None
     with core.tx() as db:
-        u=user(db,request); day=core.today() if body.mode=='solo' else None
-        if day: body.timed=False
-        count=len(core.pool_ids(db,bool(day)))
-        if count<(1 if body.mode=='unlimited' else core.ROUNDS): raise HTTPException(503,'Position pool not ready. Run the preparation command in README.')
+        u=user(db,request)
         if day:
-            existing=db.execute('SELECT * FROM runs WHERE user_id=? AND day=? AND timed=? AND mode=?',(u['id'],day,int(body.timed),'solo')).fetchone()
-            if existing:
-                existing,row=expire(db,existing,last_round(db,existing)); return snapshot(db,existing,row)
-            try: core.daily_ids(db,day)
-            except ValueError as e: raise HTTPException(503,str(e))
+            existing=db.execute("SELECT * FROM runs WHERE user_id=? AND day=? AND mode='daily'",(u['id'],day)).fetchone()
         else:
-            existing=db.execute("SELECT * FROM runs WHERE user_id=? AND mode=? AND timed=? AND finished IS NULL ORDER BY created DESC LIMIT 1",(u['id'],body.mode,int(body.timed))).fetchone()
-            if existing:
-                existing,row=expire(db,existing,last_round(db,existing)); return snapshot(db,existing,row)
-        ident=core.uid(); db.execute('INSERT INTO runs VALUES(?,?,?,?,?,?,?,NULL)',(ident,u['id'],body.mode,int(body.timed),day,None if body.mode=='unlimited' else core.ROUNDS,time.time()))
+            existing=db.execute("SELECT * FROM runs WHERE user_id=? AND mode=? AND timed=? AND finished IS NULL ORDER BY created DESC LIMIT 1",(u['id'],mode,int(timed))).fetchone()
+        if existing:
+            existing,row=expire(db,existing,last_round(db,existing)); return snapshot(db,existing,row)
+        count=len(core.pool_ids(db,bool(day),True))
+        if count<(1 if mode=='endless' else core.ROUNDS): raise HTTPException(503,'Everyday position bank not ready. Run the everyday preparation command in README.')
+        if day:
+            try: core.daily_ids(db,day,True)
+            except ValueError as e: raise HTTPException(503,str(e))
+        ident=core.uid(); db.execute('INSERT INTO runs VALUES(?,?,?,?,?,?,?,NULL)',(ident,u['id'],mode,int(timed),day,None if mode=='endless' else core.ROUNDS,time.time()))
         return snapshot(db,getrun(db,ident,request))
 
 @app.get('/api/runs/{ident}')
@@ -169,12 +171,12 @@ def state(ident:str,request:Request):
 def next_round(ident:str,request:Request):
     with core.tx() as db:
         run=getrun(db,ident,request); previous=last_round(db,run); run,row=expire(db,run,previous)
-        if run['mode']=='solo' and run['day']!=core.today(): raise HTTPException(409,'This daily edition is closed.')
+        if run['mode'] in ('solo','daily') and run['day']!=core.today(): raise HTTPException(409,'This daily edition is closed.')
         if run['finished'] or (row and (row['points'] is None or (previous and previous['points'] is None))): return snapshot(db,run,row)
         n=1 if row is None else row['n']+1
-        if run['mode']=='solo': pos=core.daily_ids(db,run['day'])[n-1]
+        if run['mode'] in ('solo','daily'): pos=core.daily_ids(db,run['day'],run['mode']=='daily')[n-1]
         else:
-            ids=core.pool_ids(db,False); recent=[r[0] for r in db.execute('SELECT position_id FROM rounds WHERE run_id=? ORDER BY n DESC LIMIT ?',(ident,max(0,len(ids)-1)))]
+            ids=core.pool_ids(db,False,run['mode'] in ('casual','endless')); recent=[r[0] for r in db.execute('SELECT position_id FROM rounds WHERE run_id=? ORDER BY n DESC LIMIT ?',(ident,max(0,len(ids)-1)))]
             pos=random.SystemRandom().choice([x for x in ids if x not in recent] or ids)
         now=time.time(); db.execute('INSERT INTO rounds(run_id,n,position_id,started,deadline) VALUES(?,?,?,?,?)',(ident,n,pos,now,now+core.SECONDS if run['timed'] else None))
         return snapshot(db,run,last_round(db,run))
@@ -189,7 +191,7 @@ def submit(ident:str,body:Submit,request:Request):
         run=getrun(db,ident,request); row=last_round(db,run)
         if not row or row['n']!=body.round: raise HTTPException(409,'Round changed. Refresh your run.')
         if row['points'] is None:
-            if run['mode']=='solo' and run['day']!=core.today(): raise HTTPException(409,'This daily edition is closed.')
+            if run['mode'] in ('solo','daily') and run['day']!=core.today(): raise HTTPException(409,'This daily edition is closed.')
             if body.move is not None and (row['deadline'] is None or time.time()<row['deadline']):
                 fen=db.execute('SELECT fen FROM positions WHERE id=?',(row['position_id'],)).fetchone()[0]
                 try: chess.Board(fen).parse_uci(body.move)
@@ -199,9 +201,9 @@ def submit(ident:str,body:Submit,request:Request):
         return snapshot(db,getrun(db,ident,request),last_round(db,run))
 
 @app.get('/api/leaderboard')
-def leaderboard(timed:bool=False):
+def leaderboard(timed:bool=True):
     with core.tx() as db:
-        rows=db.execute('''SELECT u.username,SUM(q.points) AS score, SUM(CASE WHEN q.points=100 THEN 1 ELSE 0 END) AS best, ROUND(SUM(q.elapsed),2) AS seconds FROM runs r JOIN users u ON u.id=r.user_id JOIN rounds q ON q.run_id=r.id WHERE r.mode='solo' AND r.day=? AND r.timed=? AND r.finished IS NOT NULL AND u.username IS NOT NULL GROUP BY r.id ORDER BY score DESC,best DESC,u.username ASC LIMIT 100''',(core.today(),int(timed))).fetchall()
+        rows=db.execute('''SELECT u.username,SUM(q.points) AS score, SUM(CASE WHEN q.points=100 THEN 1 ELSE 0 END) AS best, ROUND(SUM(q.elapsed),2) AS seconds FROM runs r JOIN users u ON u.id=r.user_id JOIN rounds q ON q.run_id=r.id WHERE r.mode='daily' AND r.day=? AND r.timed=? AND r.finished IS NOT NULL AND u.username IS NOT NULL GROUP BY r.id ORDER BY score DESC,best DESC,u.username ASC LIMIT 100''',(core.today(),int(timed))).fetchall()
         entries=[]
         for i,r in enumerate(rows):
             rank=entries[-1]['rank'] if entries and (r['score'],r['best'])==(entries[-1]['score'],entries[-1]['best']) else i+1

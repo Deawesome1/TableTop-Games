@@ -15,13 +15,13 @@ def client(tmp_path,monkeypatch):
         next_board=board.copy(); next_board.push(m)
         moves.append({'uci':m.uci(),'san':board.san(m),'cp':0,'mate':None,'expectation':.5,'pv':[{'uci':m.uci(),'san':board.san(m),'fen':next_board.fen()}]})
     with core.tx() as db:
-        for i in range(40): db.execute('INSERT INTO positions VALUES(?,?,?,?,?)',(str(i),board.fen(),json.dumps({'white':'Test','black':'Test','date':'?','played':'e4'}),json.dumps(moves),'fixture'))
+        for i in range(40): db.execute('INSERT INTO positions VALUES(?,?,?,?,?)',(str(i),board.fen(),json.dumps({'white':'Test','black':'Test','date':'?','played':'e4','pool':'everyday'}),json.dumps(moves),'fixture'))
     with TestClient(app) as c: yield c
 
 def test_flow(client):
     assert client.get('/api/me').json()['guest']
     assert client.post('/api/register',json={'username':'tester','password':'strong password 123'}).status_code==200
-    r=client.post('/api/runs',json={}).json(); ident=r['id']; assert not r['timed'] and r['total']==5
+    r=client.post('/api/runs',json={}).json(); ident=r['id']; assert r['timed'] and r['total']==5
     for n in range(1,6):
         r=client.post(f'/api/runs/{ident}/next',json={}).json(); assert r['round']==n and r['result'] is None and 'source' not in r
         assert client.post(f'/api/runs/{ident}/submit',json={'round':n,'move':'e2e5'}).status_code==400
@@ -51,9 +51,9 @@ def test_one_daily_even_with_timer(client):
     client.get('/api/me')
     a=client.post('/api/runs',json={'mode':'solo','timed':True}).json()
     b=client.post('/api/runs',json={'mode':'solo','timed':False}).json()
-    assert a['id']==b['id'] and not a['timed']
+    assert a['id']==b['id'] and a['timed']
     r=client.post(f"/api/runs/{a['id']}/next",json={}).json()
-    assert r['deadline'] is None and r['result'] is None
+    assert r['deadline'] is not None and r['result'] is None
     first=client.post(f"/api/runs/{a['id']}/submit",json={'round':1,'move':'e2e4'}).json()
     second=client.post(f"/api/runs/{a['id']}/submit",json={'round':1,'move':'d2d4'}).json()
     assert first['result']['move']==second['result']['move']=='e2e4'
@@ -78,3 +78,18 @@ def test_explanation_locked_until_submission(client):
 
 def test_health(client):
     assert client.get('/healthz').json()=={'status':'ok'}
+
+
+def test_everyday_and_untimed_are_separate(client):
+    client.get('/api/me')
+    a=client.post('/api/runs',json={'mode':'daily'}).json()
+    b=client.post('/api/runs',json={'mode':'practice','timed':False}).json()
+    assert a['mode']=='daily' and a['timed']
+    assert b['mode']=='casual' and not b['timed'] and a['id']!=b['id']
+    r=client.post(f"/api/runs/{b['id']}/next",json={}).json()
+    assert r['deadline'] is None
+    r=client.post(f"/api/runs/{b['id']}/submit",json={'round':1,'move':'e2e4'}).json()
+    assert r['result']['grade']=='Best move' and r['result']['social'] is None
+    with core.tx() as db:
+        assert set(core.pool_ids(db,True,True)).isdisjoint(core.pool_ids(db,False,True))
+        assert db.execute("SELECT COUNT(*) FROM daily WHERE day LIKE 'everyday:%'").fetchone()[0]==1

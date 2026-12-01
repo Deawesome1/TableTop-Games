@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user_id TEXT NOT NUL
 CREATE TABLE IF NOT EXISTS daily(day TEXT PRIMARY KEY, positions TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), mode TEXT NOT NULL, timed INTEGER NOT NULL, day TEXT, total INTEGER, created REAL NOT NULL, finished REAL);
 CREATE UNIQUE INDEX IF NOT EXISTS daily_once ON runs(user_id,day) WHERE mode='solo';
+CREATE UNIQUE INDEX IF NOT EXISTS daily_timed_once ON runs(user_id,day) WHERE mode='daily';
 CREATE TABLE IF NOT EXISTS rounds(run_id TEXT NOT NULL REFERENCES runs(id), n INTEGER NOT NULL, position_id TEXT NOT NULL REFERENCES positions(id), started REAL NOT NULL, deadline REAL, move TEXT, points INTEGER, elapsed REAL, PRIMARY KEY(run_id,n));
 CREATE TABLE IF NOT EXISTS auth_limits(key TEXT PRIMARY KEY, start REAL NOT NULL, attempts INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS runs_user ON runs(user_id,created);
@@ -80,16 +81,17 @@ def new_session(db, user_id):
     db.execute('INSERT INTO sessions VALUES(?,?,?)',(digest(token),user_id,time.time()+SESSION_TTL))
     return token
 
-def pool_ids(db, daily):
+def pool_ids(db, daily, everyday=False):
     # Stable disjoint pools; practice cannot expose any future daily answer.
-    return [r[0] for r in db.execute('SELECT id FROM positions ORDER BY id')
-            if (int(hashlib.sha256(r[0].encode()).hexdigest(),16)%3 != 0)==daily]
+    return [r['id'] for r in db.execute('SELECT id,source FROM positions ORDER BY id')
+            if (not everyday or json.loads(r['source']).get('pool')=='everyday') and (int(hashlib.sha256(r['id'].encode()).hexdigest(),16)%3 != 0)==daily]
 
-def daily_ids(db, day):
+def daily_ids(db, day, everyday=False):
+    if everyday: day='everyday:'+day
     row=db.execute('SELECT positions FROM daily WHERE day=?',(day,)).fetchone()
     if row: return json.loads(row[0])
     used={p for r in db.execute('SELECT positions FROM daily') for p in json.loads(r[0])}
-    ids=[p for p in pool_ids(db,True) if p not in used]
+    ids=[p for p in pool_ids(db,True,everyday) if p not in used]
     if len(ids)<ROUNDS: raise ValueError('Daily position bank exhausted. Prepare more positions; no repeats are published.')
     # Group by quality gap as a rough proxy, not a measured human difficulty.
     gaps={r['id']:100*(json.loads(r['analysis'])[0]['expectation']-json.loads(r['analysis'])[1]['expectation']) for r in db.execute('SELECT id,analysis FROM positions') if len(json.loads(r['analysis']))>=2}
@@ -107,10 +109,10 @@ def points(best, candidate):
     return max(0,min(100,round(100*2**(-max(0,loss-1)/15))))
 
 def distribution(db, run, row):
-    if run['mode']!='solo': return None
+    if run['mode'] not in ('solo','daily'): return None
     counts={r[0]:r[1] for r in db.execute("""SELECT q.move,COUNT(*) FROM rounds q JOIN runs r ON r.id=q.run_id
-        WHERE r.mode='solo' AND r.day=? AND q.position_id=? AND q.move IS NOT NULL AND q.points IS NOT NULL
-        GROUP BY q.move""",(run['day'],row['position_id']))}
+        WHERE r.mode=? AND r.day=? AND q.position_id=? AND q.move IS NOT NULL AND q.points IS NOT NULL
+        GROUP BY q.move""",(run['mode'],run['day'],row['position_id']))}
     return {'total':sum(counts.values()),'counts':counts,'provisional':sum(counts.values())<20}
 
 def streak(days, current):
@@ -133,3 +135,12 @@ def finish_round(db, run, row, move, now):
     db.execute('UPDATE rounds SET move=?,points=?,elapsed=? WHERE run_id=? AND n=? AND points IS NULL',(move,score,elapsed,run['id'],row['n']))
     if run['total'] is not None and row['n']==run['total']:
         db.execute('UPDATE runs SET finished=? WHERE id=?',(now,run['id']))
+
+def grade(score, submitted=True):
+    if not submitted: return 'Time expired'
+    if score==100: return 'Best move'
+    if score>=95: return 'Very good'
+    if score>=85: return 'Good'
+    if score>=70: return 'Okay'
+    if score>=35: return 'Inaccuracy'
+    return 'Blunder'

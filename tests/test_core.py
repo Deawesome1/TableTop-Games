@@ -67,3 +67,16 @@ def test_community_counts(db):
             c.execute('INSERT INTO rounds VALUES(?,?,?,?,?,?,?,?)',(u,1,'0',0,None,move,100,10))
         run=c.execute("SELECT * FROM runs WHERE id='1'").fetchone(); row=c.execute("SELECT * FROM rounds WHERE run_id='1'").fetchone()
         assert core.distribution(c,run,row)=={'total':2,'counts':{'e2e4':1,'d2d4':1},'provisional':True}
+
+
+def test_grades():
+    assert [core.grade(x) for x in [0,35,70,85,95,100]]==['Blunder','Inaccuracy','Okay','Good','Very good','Best move']
+    assert core.grade(0,False)=='Time expired'
+
+def test_everyday_excludes_legacy(db):
+    with core.tx() as c:
+        assert core.pool_ids(c,True,True)==[]
+        c.execute("UPDATE positions SET source=?", (json.dumps({'pool':'everyday'}),))
+        a=core.daily_ids(c,'2026-12-01',True)
+        assert len(a)==5 and set(a).isdisjoint(core.pool_ids(c,False,True))
+        assert core.daily_ids(c,'2026-12-01',True)==a

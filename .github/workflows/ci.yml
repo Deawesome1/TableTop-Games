@@ -12,3 +12,5 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y stockfish
       - run: python -m pytest -q
       - run: node --check static/app.js && node --check static/appearance.js
+      - run: pip install playwright && python -m playwright install --with-deps chromium
+      - run: python tests/browser_ui.py

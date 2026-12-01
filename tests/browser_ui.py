@@ -1,0 +1,69 @@
+"""Desktop and mobile fixed-board interaction smoke test, using real UI and a mocked game response."""
+import json, subprocess, sys, tempfile, time, urllib.request, os
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+ROOT=Path(__file__).resolve().parents[1]
+FEN='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
+AFTER='rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'
+def state(result=False):
+    move={'uci':'e2e4','san':'e4','points':100,'grade':'Best move','cp':20,'mate':None,'expectation':.51,'pv':[{'uci':'e2e4','san':'e4','fen':AFTER}]}
+    return {'id':'ui','mode':'daily','timed':True,'total':5,'day':'2026-12-01','finished':False,'closed':False,'server_now':time.time(),'score':100 if result else 0,'scores':[100] if result else [],'round':1,'fen':FEN,'turn':'White','deadline':time.time()+25,'legal':[] if result else ['e2e3','e2e4','d2d3','d2d4'],'result':{'points':100,'grade':'Best move','move':'e2e4','chosen':move,'rank':1,'moves':[move],'source':{'white':'A','black':'B','date':'2025','played':'e4'},'engine':'fixture','social':None} if result else None}
+def main():
+    with tempfile.TemporaryDirectory() as td:
+        env={**os.environ,'BESTMOVE_DB':str(Path(td)/'db.sqlite')}
+        server=subprocess.Popen([sys.executable,'-m','uvicorn','bestmove.app:app','--port','8769'],cwd=ROOT,env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        try:
+            for _ in range(100):
+                try:
+                    urllib.request.urlopen('http://127.0.0.1:8769/healthz',timeout=1).close();break
+                except OSError: time.sleep(.1)
+            else: raise RuntimeError('Server failed to start')
+            with sync_playwright() as p:
+                browser=p.chromium.launch()
+                for size in [{'width':1440,'height':900},{'width':390,'height':844},{'width':844,'height':390}]:
+                    page=browser.new_page(viewport=size,has_touch=size['width']==390)
+                    page.on('pageerror',lambda error: print('PAGE ERROR',error))
+                    def route(r):
+                        path=r.request.url.split('/api')[-1]
+                        if path=='/me': data={'username':None,'guest':True,'stats':{'rounds':0,'points':0,'average':0},'active':[],'pool':80,'streak':0,'day':'2026-12-01'}
+                        elif path=='/runs': data=state()
+                        elif path.endswith('/submit'): data=state(True)
+                        elif path.endswith('/explanation'): data={'score':100,'best':state(True)['result']['chosen']|{'steps':[]},'chosen':state(True)['result']['chosen']|{'steps':[]},'evidence':[]}
+                        else: data=state()
+                        r.fulfill(json=data)
+                    page.route('**/api/**',route)
+                    page.goto('http://127.0.0.1:8769')
+                    page.locator('#solo').click()
+                    page.locator('#board [data-square="e2"]').click()
+                    assert page.locator('#board .legal').count()==2
+                    page.locator('#board [data-square="e2"]').click()
+                    assert page.locator('#board .legal').count()==0
+                    page.locator('#hintToggle').click()
+                    page.locator('#board [data-square="e2"]').click()
+                    assert page.locator('#board .legal').count()==0
+                    page.locator('#board [data-square="e4"]').click()
+                    assert page.locator('#board [data-square="e4"] img[data-piece="P"]').count()==1
+                    page.locator('#resetMove').click()
+                    assert page.locator('#board [data-square="e2"] img[data-piece="P"]').count()==1
+                    if size['width']>1000:
+                        a=page.locator('#board [data-square="e2"]').bounding_box();b=page.locator('#board [data-square="e4"]').bounding_box()
+                        page.mouse.move(a['x']+a['width']/2,a['y']+a['height']/2)
+                        page.mouse.down();page.mouse.move(b['x']+b['width']/2,b['y']+b['height']/2,steps=8);page.mouse.up()
+                    else:
+                        page.locator('#board [data-square="e2"]').click();page.locator('#board [data-square="e4"]').click()
+                    assert page.locator('#board [data-square="e4"] img[data-piece="P"]').count()==1
+                    page.locator('#submit').click()
+                    page.locator('#roundScore').wait_for()
+                    assert page.locator('#roundScore').inner_text()=='Best move'
+                    page.locator('#tabMoves').click()
+                    for id in ['board','next']:
+                        rect=page.locator('#'+id).bounding_box()
+                        assert rect and rect['y']>=0 and rect['y']+rect['height']<=size['height']+1, (size,id,rect)
+                    assert page.evaluate('document.documentElement.scrollHeight <= innerHeight + 1')
+                    print('UI passed',size)
+                    page.close()
+                browser.close()
+        finally:
+            server.terminate();server.wait(timeout=10)
+if __name__=='__main__':main()

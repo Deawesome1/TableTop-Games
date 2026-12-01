@@ -1,11 +1,12 @@
-# best-move. — Daily Chess Column (v0.4)
+# best-move. — Daily Chess Column (v0.5)
 
-Five shared, untimed daily positions; one decision per position. Compare your move against canonical Stockfish rankings and the actual community distribution. Solo practice and unlimited practice use a disjoint position pool and support an optional 25-second clock. Guests can play; accounts retain history and appear on the daily leaderboard.
+Five shared, timed daily positions; one decision per position. Compare your move against canonical Stockfish rankings and the actual community distribution. Solo practice and unlimited practice use a disjoint position pool and default to a 25-second clock; untimed practice is separate. Guests can play; accounts retain history and appear on the daily leaderboard.
 
 ## Start
 
     docker compose build
-    docker compose run --rm bestmove python -m bestmove.prepare --limit 32 --depth 14
+    docker compose run --rm bestmove python -m bestmove.sample_games
+    docker compose run --rm bestmove python -m bestmove.prepare --everyday --pgn /app/runtime/everyday.pgn --limit 80 --depth 14
     docker compose up -d --wait --wait-timeout 60
 
 Open http://localhost:8000. If the optional browser engine download fails during build, run with INSTALL_BROWSER_ENGINE=0. The daily game uses precomputed scores and does not require WASM; browser Stockfish is a post-submission analysis option. Preparing positions once offline avoids per-player engine cost.
@@ -16,9 +17,10 @@ Open the Board & pieces panel. Five actual, human-drawn SVG sets (Classic/Cburne
 
 ## Position preparation
 
-Stockfish is used offline to rank every legal move. The starter PGN contains four historical games; it is only a small smoke-test bank. For public use build thousands of positions from CC0 Lichess PGNs or puzzle CSV files.
+Stockfish is used offline to rank every legal move. The starter PGN contains four historical games for smoke tests only; it is excluded from new everyday challenges. For public use build thousands of positions from CC0 Lichess PGNs or puzzle CSV files.
 
-    docker compose run --rm bestmove python -m bestmove.prepare --pgn data/starter.pgn --limit 32 --depth 14
+    docker compose run --rm bestmove python -m bestmove.sample_games --month 2025-11 --games 350
+    docker compose run --rm bestmove python -m bestmove.prepare --everyday --pgn /app/runtime/everyday.pgn --limit 80 --depth 14
 
 Additional input flags: --pgn FILES, --puzzles FILES, --max-games, --max-puzzles, --verify, --engine. Mount external datasets into the container read-only or run the importer locally. The --verify flag repeats screening at two extra depths. Maintain identical engine settings for an existing database. The disjoint daily pool never repeats a published position; replenish it before it is exhausted.
 
@@ -50,3 +52,6 @@ Optional local Ollama model: configure BESTMOVE_NLP_URL (an Ollama base URL reac
     xdg-open http://127.0.0.1:8000/
 
 If health fails, run docker compose ps and docker compose logs --tail=100 bestmove. Do not delete the database volume or repeat preparation just to restart the site. The health check waits for the application and SQLite to be available.
+
+## v0.5 gameplay changes
+Default daily and practice clock: 25 seconds. Untimed practice does not expose daily positions. The new timed daily competition and ordinary-game position bank are separate from the legacy editions; existing accounts, previous rounds and historical positions are retained. Import ordinary rated games (1000–1800 Lichess rating) using the two commands above. The importer streams a prefix of the CC0 archive, stops after the requested games, and selects early/midgame positions with reasonably balanced evaluations. It does not download an entire monthly archive. The pool is not a representative statistical sample or a guarantee of human difficulty. Scores are still stored for ranking but displayed as verbal grades. During play on desktop and mobile only the review pane scrolls; the board remains visible. For additional banks use another month and the same engine settings.

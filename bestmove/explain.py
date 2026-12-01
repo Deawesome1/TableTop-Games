@@ -44,7 +44,7 @@ def explain(fen, analysis, move):
         add('score','evaluation',chosen['san']+' is effectively equivalent to '+best['san']+' under the scoring tolerance. You receive full credit; there is no need to invent a mistake.')
     else:
         loss=max(0,100*(best['expectation']-chosen['expectation']))
-        add('score','evaluation',f"{chosen['san']} scores {score}/100. {best['san']} is preferred by the stored engine analysis; the estimated expected-result loss is {loss:.1f} percentage points.")
+        add('score','evaluation',f"{chosen['san']} was graded {core.grade(score).lower()}. The engine prefers {best['san']}.")
     for prefix, title, branch in [('best','Engine line',good),('chosen','Your line',picked)]:
         if not branch or not branch['steps'] or (prefix=='chosen' and chosen['uci']==best['uci']): continue
         steps=branch['steps']
