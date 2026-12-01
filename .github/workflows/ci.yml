@@ -11,6 +11,11 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: sudo apt-get update && sudo apt-get install -y stockfish
       - run: python -m pytest -q
+      - run: python -m bestmove.benchmark --positions 12 --depth 8 --deeper 10 --output /tmp/explanation-audit.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: explanation-audit
+          path: /tmp/explanation-audit.json
       - run: node --check static/app.js && node --check static/appearance.js && node --check static/club.js && node --check static/hero.js && node --check static/rooms.js
       - run: pip install playwright && python -m playwright install --with-deps chromium
       - run: python tests/browser_ui.py

@@ -65,7 +65,8 @@ def me(request:Request,response:Response):
         daily=db.execute("SELECT id,finished FROM runs WHERE user_id=? AND mode='daily' AND day=?",(u['id'],core.today())).fetchone()
         daily_progress=None if not daily else {'finished':daily['finished'] is not None,'scores':[r[0] for r in db.execute('SELECT points FROM rounds WHERE run_id=? AND points IS NOT NULL ORDER BY n',(daily['id'],))]}
         if daily_progress is not None: daily_progress['grades']=round_grades(db,daily['id'])
-        return {**public(u),'daily_progress':daily_progress,'stats':dict(stats),'active':runs,'pool':len(core.pool_ids(db,True,True))+len(core.pool_ids(db,False,True)), 'streak':core.streak([r[0] for r in db.execute("SELECT day FROM runs WHERE user_id=? AND mode IN ('solo','daily') AND finished IS NOT NULL",(u['id'],))],core.today()), 'day':core.today()}
+        engines=sorted({r['engine'] for r in db.execute('SELECT engine,source FROM positions') if json.loads(r['source']).get('pool')=='everyday'})
+        return {**public(u),'engines':engines,'daily_progress':daily_progress,'stats':dict(stats),'active':runs,'pool':len(core.pool_ids(db,True,True))+len(core.pool_ids(db,False,True)), 'streak':core.streak([r[0] for r in db.execute("SELECT day FROM runs WHERE user_id=? AND mode IN ('solo','daily') AND finished IS NOT NULL",(u['id'],))],core.today()), 'day':core.today()}
 
 class Auth(BaseModel):
     username:str=Field(min_length=3,max_length=24)

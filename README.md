@@ -71,3 +71,12 @@ For LAN testing only, set BESTMOVE_BIND to your host's LAN address (or 0.0.0.0 b
 
 ## v0.9 — One best move, human-readable feedback
 Only the first stored engine-ranked move receives the Best move label. Near-equivalent alternatives are Excellent or Great; internal points and historical totals remain unchanged. Best-move counts and tie-breaks use the actual UCI identity rather than the score. For genuinely tied engine evaluations the existing deterministic order chooses one displayed best move, not a proof of unique superiority. The review explains verified chess features and continuations; Humanize opens a plain-English comparison, with optional follow-up coaching. Quiet positions where the available analysis cannot establish a reason are identified honestly. No new engine analysis or database migration required.
+
+## v0.10 — Explanation quality and More
+The home engine note uses the actual stored version/search metadata, not a hard-coded latest version. More links to independently verified chess training and quick-game sites. Dark-mode chosen/replay rows use contrasting foreground colors. The explanation benchmark checks real engine lines and compares shallow/deeper rankings; no benchmark modifies the position bank.
+
+Run the read-only benchmark against your actual position bank:
+
+    docker compose run --rm bestmove python -m bestmove.benchmark --stored --positions 80 --deeper 16 --output /app/runtime/explanation-audit.json
+
+The audit reports legal replay and factual checks for each response, one unique top label per position, coach evidence references, output length, and changes to the first-ranked move under a deeper single-PV search. The latter is a sensitivity check, not a proof that the deeper engine is correct. CI runs a smaller fresh Stockfish audit, with a JSON artifact for manual review. Neither run updates stored scores or positions.
