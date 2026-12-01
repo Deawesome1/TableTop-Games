@@ -88,6 +88,6 @@ def test_mistake_and_inaccuracy_do_not_inherit_legacy_score_labels():
     a=entry(b,['e2e4','e7e5'],.8)
     c=entry(b,['d2d4','d7d5'],.52)
     r=explain(b.fen(),[a,c],c['uci'])
-    assert r['grade']=='Mistake' and r['expected_loss']==28
+    assert r['grade']=='Mistake' and abs(r['expected_loss']-28)<1e-6
     assert r['score']<35
     assert 'mistake' in r['evidence'][0]['text'].lower()
