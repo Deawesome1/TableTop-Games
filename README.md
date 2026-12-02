@@ -109,3 +109,6 @@ During review only, the board has a vertical black/white Stockfish rail on its l
 
 ### v0.16.1
 Post-move review and lesson markers are now soft, theme-specific square tints beneath the pieces, rather than layered outlines. Focus squares are a little stronger than ordinary move-origin/destination shading. Light and dark mode use separate tint values and retain the selected board palette. Gameplay selection and the evaluation rail are unchanged.
+
+### v0.16.2
+Selected, destination and lesson-focus squares use a single near-black 2–3 px inset perimeter ring beneath the artwork in both light and dark mode. Duplicate focus outlines and colored review shading are removed. Versioned stylesheet URLs avoid stale colored highlights after deployment.

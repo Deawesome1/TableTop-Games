@@ -112,28 +112,15 @@ html[data-dark="on"] .completionScore{color:#b6d69b}
 html[data-dark="on"] .moveRow.chosen.active{border-left:0;box-shadow:inset 3px 0 #a9bf9e}
 
 
-/* Review highlights tint the square itself, behind the piece, without boxes. */
-#board.reviewing .square.light{
- --review-wash:rgba(67,87,64,.13);
- --lesson-wash:rgba(67,87,64,.24);
+/* One black perimeter ring, behind the piece, in every board palette and UI mode. */
+.board .square:is(.selected,.target,.lessonFocus){
+ box-shadow:inset 0 0 0 clamp(2px,.55cqw,3px) #111;
+ background-image:none;
 }
-#board.reviewing .square.dark{
- --review-wash:rgba(36,54,40,.15);
- --lesson-wash:rgba(36,54,40,.27);
+.board .square:focus-visible{
+ outline:2px dashed #111;
+ outline-offset:-3px;
 }
-html[data-dark="on"] #board.reviewing .square.light{
- --review-wash:rgba(49,65,49,.11);
- --lesson-wash:rgba(49,65,49,.21);
-}
-html[data-dark="on"] #board.reviewing .square.dark{
- --review-wash:rgba(222,230,209,.12);
- --lesson-wash:rgba(222,230,209,.24);
-}
-#board.reviewing .square:is(.selected,.target){
- box-shadow:none;
- background-image:linear-gradient(var(--review-wash),var(--review-wash));
-}
-#board.reviewing .square.lessonFocus{
- box-shadow:none;
- background-image:linear-gradient(var(--lesson-wash),var(--lesson-wash));
+.board .square:is(.selected,.target,.lessonFocus):focus-visible{
+ outline:none;
 }

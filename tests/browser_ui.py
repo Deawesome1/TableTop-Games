@@ -157,37 +157,33 @@ def main():
                     expect(page.locator('#lessonText')).to_contain_text('Your pawn moves')
                     assert page.locator('#board [data-square=e4].lessonFocus img[data-piece=P]').count()==1
                     assert page.locator('#board [data-square=d5].lessonFocus').count()==1
-                    # Lesson shading stays behind the pieces; no inset or overlay boxes.
+                    # Exactly one black perimeter ring, without covering the piece.
                     focus=page.locator('#board [data-square=e4]')
                     empty_focus=page.locator('#board [data-square=d5]')
                     origin=page.locator('#board [data-square=e2]')
                     normal=page.locator('#board [data-square=a4]')
-                    def shading(el):
-                        return el.evaluate("e=>getComputedStyle(e).backgroundImage")
-                    for square in (focus,empty_focus,origin):
-                        expect(square).to_have_css('box-shadow','none')
-                        assert shading(square)!='none'
-                        assert square.evaluate("e=>getComputedStyle(e,'::before').content") in ('none','normal')
-                    assert shading(normal)=='none'
-                    light=(shading(focus),shading(empty_focus))
-                    page.locator('#settingsBtn').click()
-                    page.locator('#darkSetting').check()
-                    page.locator('#doneSettings').click()
-                    assert (shading(focus),shading(empty_focus))!=light
-                    expect(focus).to_have_css('box-shadow','none')
-                    assert focus.locator('img[data-piece=P]').count()==1
-                    page.locator('#settingsBtn').click()
-                    page.locator('#darkSetting').uncheck()
-                    page.locator('#doneSettings').click()
-                    assert (shading(focus),shading(empty_focus))==light
-                    assert page.locator('#board').bounding_box()==original_board
+                    def check_ring(square):
+                        style=square.evaluate("""e=>{const s=getComputedStyle(e);return {shadow:s.boxShadow,background:s.backgroundImage,before:getComputedStyle(e,'::before').content}}""")
+                        assert style['shadow'].startswith('rgb(17, 17, 17)') and 'inset' in style['shadow'],style
+                        assert style['background']=='none' and style['before'] in ('none','normal'),style
+                        assert square.evaluate("e=>parseFloat(getComputedStyle(e).boxShadow.match(/([0-9.]+)px inset$/)?.[1]||'0')")<=3
+                    for dark in (False,True,False):
+                        page.locator('#settingsBtn').click()
+                        page.locator('#darkSetting').set_checked(dark)
+                        page.locator('#doneSettings').click()
+                        for square in (focus,empty_focus,origin):check_ring(square)
+                        expect(normal).to_have_css('box-shadow','none')
+                        assert focus.locator('img[data-piece=P]').count()==1
+                        assert page.locator('#board').bounding_box()==original_board
+                    focus.focus()
+                    expect(focus).to_have_css('outline-style','none')
                     page.locator('#lessonPrev').click()
                     assert page.locator('#board [data-square=e2] img[data-piece=P]').count()==1
                     page.locator('#lessonNext').click()
                     assert page.locator('#board [data-square=e4] img[data-piece=P]').count()==1
                     page.locator('#tabSummary').click()
                     assert page.locator('#board .lessonFocus').count()==0
-                    assert shading(empty_focus)=='none'
+                    expect(empty_focus).to_have_css('box-shadow','none')
                     assert page.locator('#board [data-square=e4] img[data-piece=P]').count()==1
                     page.locator('#showLessonBtn').click()
                     assert page.locator('#lessonTab').is_visible()
