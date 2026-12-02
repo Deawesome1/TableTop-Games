@@ -106,3 +106,6 @@ The daily five remain fixed for everyone from midnight Eastern to midnight Easte
 
 ## v0.16 — Review evaluation rail
 During review only, the board has a vertical black/white Stockfish rail on its left. The initial position and first move use stored mover-perspective scores converted to White's perspective; later positions use the optional browser Stockfish worker (depth 12), with cancellation and a small per-review cache. The label is signed from White's perspective, regardless of board orientation. The fill is a bounded visualization of centipawn advantage, not a win-probability estimate. Unavailable later evaluations are explicitly unknown. A reserved gutter keeps board geometry stable; selected rows, arrows and lesson highlights use subdued green/neutral colors rather than bright blue and gold.
+
+### v0.16.1
+Post-move review and lesson markers are now soft, theme-specific square tints beneath the pieces, rather than layered outlines. Focus squares are a little stronger than ordinary move-origin/destination shading. Light and dark mode use separate tint values and retain the selected board palette. Gameplay selection and the evaluation rail are unchanged.

@@ -153,12 +153,37 @@ def main():
                     expect(page.locator('#lessonText')).to_contain_text('Your pawn moves')
                     assert page.locator('#board [data-square=e4].lessonFocus img[data-piece=P]').count()==1
                     assert page.locator('#board [data-square=d5].lessonFocus').count()==1
+                    # Lesson shading stays behind the pieces; no inset or overlay boxes.
+                    focus=page.locator('#board [data-square=e4]')
+                    empty_focus=page.locator('#board [data-square=d5]')
+                    origin=page.locator('#board [data-square=e2]')
+                    normal=page.locator('#board [data-square=a4]')
+                    def shading(el):
+                        return el.evaluate("e=>getComputedStyle(e).backgroundImage")
+                    for square in (focus,empty_focus,origin):
+                        expect(square).to_have_css('box-shadow','none')
+                        assert shading(square)!='none'
+                        assert square.evaluate("e=>getComputedStyle(e,'::before').content") in ('none','normal')
+                    assert shading(normal)=='none'
+                    light=(shading(focus),shading(empty_focus))
+                    page.locator('#settingsBtn').click()
+                    page.locator('#darkSetting').check()
+                    page.locator('#doneSettings').click()
+                    assert (shading(focus),shading(empty_focus))!=light
+                    expect(focus).to_have_css('box-shadow','none')
+                    assert focus.locator('img[data-piece=P]').count()==1
+                    page.locator('#settingsBtn').click()
+                    page.locator('#darkSetting').uncheck()
+                    page.locator('#doneSettings').click()
+                    assert (shading(focus),shading(empty_focus))==light
+                    assert page.locator('#board').bounding_box()==original_board
                     page.locator('#lessonPrev').click()
                     assert page.locator('#board [data-square=e2] img[data-piece=P]').count()==1
                     page.locator('#lessonNext').click()
                     assert page.locator('#board [data-square=e4] img[data-piece=P]').count()==1
                     page.locator('#tabSummary').click()
                     assert page.locator('#board .lessonFocus').count()==0
+                    assert shading(empty_focus)=='none'
                     assert page.locator('#board [data-square=e4] img[data-piece=P]').count()==1
                     page.locator('#showLessonBtn').click()
                     assert page.locator('#lessonTab').is_visible()

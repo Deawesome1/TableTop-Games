@@ -26,6 +26,7 @@ let boardOrientation=null, squareNodes=new Map();
 function renderBoard(){
  if(!run||!run.fen)return;
  const fen=line&&pvIndex?line.pv[pvIndex-1].fen:run.fen, board=preview(fen,!run.result?choice:null), white=run.turn==='White';
+ $('board').classList.toggle('reviewing',!!run.result);
  const legal=run.result?[]:run.legal;
  const targets=new Set((hints&&!choice?legal:[]).filter(m=>m.slice(0,2)===selected).map(m=>m.slice(2,4)));
  const highlight=line&&pvIndex?line.pv[pvIndex-1].uci:null;
@@ -49,7 +50,7 @@ function renderBoard(){
  for(const [sq,el] of squareNodes){
   const p=board[sq];
   if(p&&!el.querySelector('img[data-piece]')){const list=reusable.get(p);const img=list?.pop()||window.BestMoveAppearance.piece(p);el.append(img);}
-  el.setAttribute('aria-label',sq+(p?' '+(p===p.toUpperCase()?'white ':'black ')+names[p.toLowerCase()]:' empty'));
+  el.setAttribute('aria-label',sq+(p?' '+(p===p.toUpperCase()?'white ':'black ')+names[p.toLowerCase()]:' empty')+(lessonFocus.includes(sq)?', explanation focus':''));
   el.classList.toggle('lessonFocus',lessonFocus.includes(sq));
   el.classList.toggle('occupied',!!p);el.classList.toggle('selected',sq===selected||!!highlight&&highlight.slice(0,2)===sq);
   el.classList.toggle('target',sq===destination||!!highlight&&highlight.slice(2,4)===sq);el.classList.toggle('legal',targets.has(sq));

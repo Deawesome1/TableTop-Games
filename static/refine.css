@@ -70,7 +70,7 @@ html[data-dark="on"] .moveRow.chosen,html[data-dark="on"] .socialrow.chosen{colo
 
 #roundScore[data-grade="mistake"]{color:#a74823}html[data-dark="on"] #roundScore[data-grade="mistake"]{color:#ffad86}#roundScore[data-grade="timeout"]{color:var(--muted)}#dailyProgress [data-grade="mistake"]{background:#c16a40}#gradeLoss{font-size:.73rem;margin:0}#movesTab button[aria-pressed="true"]{background:#344a32;color:#fff;border-color:#344a32}html[data-dark="on"] #movesTab button[aria-pressed="true"]{background:#364b3b;color:#fff;border-color:#a9bf9e}
 
-.lessonActions{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0;align-items:center}.lessonActions button,#showCoachLessonBtn{min-height:32px;padding:5px 9px;font-size:.82rem}.lessonActions button[aria-pressed="true"]{background:#344a32;color:#fff;border-color:#344a32}html[data-dark="on"] .lessonActions button[aria-pressed="true"]{background:#364b3b;color:#fff;border-color:#a9bf9e}#lessonPosition{margin:10px 0 4px}#lessonText{line-height:1.45;min-height:2.8em}#lessonSequence button{min-height:29px;padding:3px 7px}.square.lessonFocus::before{content:"";position:absolute;inset:2px;border:3px solid #3f674d;box-shadow:inset 0 0 0 1px #f0f4ed;z-index:4;pointer-events:none}.reviewTabs button{min-width:0}
+.lessonActions{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0;align-items:center}.lessonActions button,#showCoachLessonBtn{min-height:32px;padding:5px 9px;font-size:.82rem}.lessonActions button[aria-pressed="true"]{background:#344a32;color:#fff;border-color:#344a32}html[data-dark="on"] .lessonActions button[aria-pressed="true"]{background:#364b3b;color:#fff;border-color:#a9bf9e}#lessonPosition{margin:10px 0 4px}#lessonText{line-height:1.45;min-height:2.8em}#lessonSequence button{min-height:29px;padding:3px 7px}.reviewTabs button{min-width:0}
 
 /* Compact completion panel and neutral-gray locked daily action. */
 #dailyNext{margin:8px 0 7px;font-size:.82rem;font-weight:650;font-variant-numeric:tabular-nums}
@@ -110,3 +110,30 @@ html[data-dark="on"] .completionScore{color:#b6d69b}
 .moveRow.active{background:#e0e8dc;color:#253b2b}
 .moveRow.chosen.active{box-shadow:inset 3px 0 #607e57}
 html[data-dark="on"] .moveRow.chosen.active{border-left:0;box-shadow:inset 3px 0 #a9bf9e}
+
+
+/* Review highlights tint the square itself, behind the piece, without boxes. */
+#board.reviewing .square.light{
+ --review-wash:rgba(67,87,64,.13);
+ --lesson-wash:rgba(67,87,64,.24);
+}
+#board.reviewing .square.dark{
+ --review-wash:rgba(36,54,40,.15);
+ --lesson-wash:rgba(36,54,40,.27);
+}
+html[data-dark="on"] #board.reviewing .square.light{
+ --review-wash:rgba(49,65,49,.11);
+ --lesson-wash:rgba(49,65,49,.21);
+}
+html[data-dark="on"] #board.reviewing .square.dark{
+ --review-wash:rgba(222,230,209,.12);
+ --lesson-wash:rgba(222,230,209,.24);
+}
+#board.reviewing .square:is(.selected,.target){
+ box-shadow:none;
+ background-image:linear-gradient(var(--review-wash),var(--review-wash));
+}
+#board.reviewing .square.lessonFocus{
+ box-shadow:none;
+ background-image:linear-gradient(var(--lesson-wash),var(--lesson-wash));
+}
