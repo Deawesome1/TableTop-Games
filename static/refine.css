@@ -93,3 +93,5 @@ html[data-dark="on"] .completionScore{color:#b6d69b}
 @media(max-width:480px){#dailyResults{margin:12px auto}.completionCard{padding:16px 12px 12px}}
 
 .dailyRefreshRow{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;font:500 .71rem system-ui,sans-serif;color:var(--muted)}#dailyRefresh{font-size:.73rem;min-height:28px;padding:3px 7px;background:transparent;color:var(--text);border-color:var(--border);white-space:nowrap}
+
+.refreshNote{font:400 .67rem/1.3 system-ui,sans-serif;color:var(--muted);margin:5px 0 0}

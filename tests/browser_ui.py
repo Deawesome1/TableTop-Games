@@ -53,10 +53,12 @@ def main():
                             start_modes.append(r.request.post_data_json['mode'])
                             data=state(); data.pop('fen'); data.pop('round'); data['deadline']=None
                             if start_modes[-1]=='unlimited':data.update(mode='endless',total=None,day=None)
+                            if start_modes[-1]=='refresh':data.update(mode='refresh',total=5,day=None)
                         elif path.endswith('/next'):
                             body=r.request.post_data_json; next_calls.append(body)
                             data=state(); data['round']=5
                             if start_modes[-1]=='unlimited':data.update(mode='endless',total=None,day=None,round=1)
+                            if start_modes[-1]=='refresh':data.update(mode='refresh',total=5,day=None,round=1)
                             data['starts_at']=data['server_now']+(2.4 if body.get('intro') else 0); data['deadline']=data['starts_at']+25
                         elif path.endswith('/submit'):
                             data=state(True)
@@ -226,7 +228,12 @@ def main():
                     assert not any(char.isdigit() for char in page.locator('#solo').inner_text())
 
                     page.locator('#dailyRefresh').click()
-                    expect(page.locator('#dailyRefreshStatus')).to_have_text('Current daily boards and countdown refreshed.')
+                    expect(page.locator('#roundLabel')).to_contain_text('FRESH FIVE · UNRANKED')
+                    expect(page.locator('#game')).to_be_visible()
+                    expect(page.locator('body.launching')).to_have_count(0)
+                    assert start_modes[-1]=='refresh'
+                    page.locator('#homeBtn').click()
+                    expect(page.locator('#home')).to_be_visible()
                     expect(page.locator('#solo')).to_be_disabled()
                     expect(page.locator('#dailyNext')).to_contain_text('Next five boards in')
                     page.reload()

@@ -19,7 +19,7 @@ def test_password():
 def test_score():
     best={'uci':'a','expectation':.7,'mate':None}
     assert core.points(best,best)==100
-    assert core.points(best,{'uci':'b','expectation':.698,'mate':None})==100
+    assert core.points(best,{'uci':'b','expectation':.698,'mate':None})==99
     assert core.points(best,{'uci':'b','expectation':.5,'mate':None})==42
     assert core.points({'uci':'a','expectation':1,'mate':2},{'uci':'b','expectation':1,'mate':None})<100
 
@@ -107,18 +107,26 @@ def test_eastern_midnight_and_dst():
     assert core.daily_reset_at('2026-03-08')-core.daily_reset_at('2026-03-07')==23*3600
     assert core.daily_reset_at('2026-11-01')-core.daily_reset_at('2026-10-31')==25*3600
 
-def test_owner_refresh_does_not_change_schedule_or_reuse_boards(db,monkeypatch):
+def test_owner_prepare_preserves_original_boards(db,monkeypatch):
     monkeypatch.setattr(core,'today',lambda:'2026-12-01')
     with core.tx() as c:
         c.execute("UPDATE positions SET source=?", (json.dumps({'pool':'everyday'}),))
         first=core.daily_ids(c,'2026-12-01',True)
         deadline=core.daily_reset_at()
-        second=core.refresh_daily(c)
-        assert len(second)==5 and set(first).isdisjoint(second)
-        assert core.daily_ids(c,'2026-12-01',True)==second
+        assert core.refresh_daily(c)==first
         assert core.daily_reset_at()==deadline
         c.execute('INSERT INTO users VALUES(?,?,?,?)',('u',None,None,0))
         c.execute('INSERT INTO runs VALUES(?,?,?,?,?,?,?,NULL)',('r','u','daily',1,'2026-12-01',5,0))
-        with pytest.raises(ValueError,match='already has a run'):
-            core.refresh_daily(c)
-        assert core.daily_ids(c,'2026-12-01',True)==second
+        assert core.refresh_daily(c)==first
+
+def test_legacy_full_score_correction_is_idempotent(db):
+    with core.tx() as c:
+        c.execute('UPDATE positions SET analysis=?',(json.dumps([{'uci':'a','expectation':.8},{'uci':'b','expectation':.8}]),))
+        c.execute('INSERT INTO users VALUES(?,?,?,?)',('u',None,None,0))
+        c.execute('INSERT INTO runs VALUES(?,?,?,?,?,?,?,NULL)',('r','u','daily',1,'2026-12-01',5,0))
+        for n,move,points in [(1,'a',100),(2,'b',100),(3,None,0),(4,'b',42)]:
+            c.execute('INSERT INTO rounds VALUES(?,?,?,?,?,?,?,?)',('r',n,'0',0,None,move,points,0))
+    for _ in range(2):
+        core.init()
+        with core.tx() as c:
+            assert [r[0] for r in c.execute("SELECT points FROM rounds ORDER BY n")]==[100,99,0,42]

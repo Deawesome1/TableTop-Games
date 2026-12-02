@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFER
 CREATE UNIQUE INDEX IF NOT EXISTS daily_once ON runs(user_id,day) WHERE mode='solo';
 CREATE UNIQUE INDEX IF NOT EXISTS daily_timed_once ON runs(user_id,day) WHERE mode='daily';
 CREATE TABLE IF NOT EXISTS rounds(run_id TEXT NOT NULL REFERENCES runs(id), n INTEGER NOT NULL, position_id TEXT NOT NULL REFERENCES positions(id), started REAL NOT NULL, deadline REAL, move TEXT, points INTEGER, elapsed REAL, PRIMARY KEY(run_id,n));
+CREATE TABLE IF NOT EXISTS refresh_sets(run_id TEXT PRIMARY KEY REFERENCES runs(id), positions TEXT NOT NULL, superseded INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS chess_rooms(id TEXT PRIMARY KEY, white_id TEXT NOT NULL REFERENCES users(id), black_id TEXT REFERENCES users(id), moves TEXT NOT NULL DEFAULT '[]', created REAL NOT NULL, updated REAL NOT NULL, status TEXT NOT NULL DEFAULT 'waiting');
 CREATE TABLE IF NOT EXISTS auth_limits(key TEXT PRIMARY KEY, start REAL NOT NULL, attempts INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS runs_user ON runs(user_id,created);
@@ -48,6 +49,11 @@ def init(path=None):
     try:
         db.execute('PRAGMA journal_mode=WAL')
         db.executescript(SCHEMA)
+        # Idempotent correction of historical non-top moves awarded full credit.
+        db.execute('''UPDATE rounds SET points=99 WHERE points=100 AND move IS NOT NULL
+            AND EXISTS (SELECT 1 FROM positions p WHERE p.id=rounds.position_id
+                AND json_extract(p.analysis,'$[0].uci') IS NOT NULL
+                AND json_extract(p.analysis,'$[0].uci')<>rounds.move)''')
     finally: db.close()
 
 @contextmanager
@@ -114,31 +120,38 @@ def daily_ids(db, day, everyday=False):
     return ids
 
 def refresh_daily(db, edition=None):
-    """Owner-only replacement before any run exists. Never change the edition clock."""
+    """Prepare a canonical edition idempotently; never replace its assignments."""
     current=today()
     edition=edition or current
     if edition not in (current,(date.fromisoformat(current)+timedelta(days=1)).isoformat()):
-        raise ValueError('Only today or tomorrow may be refreshed.')
-    if db.execute("SELECT 1 FROM runs WHERE day=? AND mode IN ('daily','solo') LIMIT 1",(edition,)).fetchone():
-        raise ValueError('This edition already has a run; its five boards cannot be replaced.')
-    key='everyday:'+edition
-    old=db.execute('SELECT positions FROM daily WHERE day=?',(key,)).fetchone()
-    if old:
-        # Retire rather than reuse the discarded boards; a surrounding transaction
-        # rolls this back if the replacement bank has insufficient positions.
-        used={p for r in db.execute('SELECT positions FROM daily') for p in json.loads(r[0])}
-        if len(set(pool_ids(db,True,True))-used)<ROUNDS:
-            raise ValueError('Not enough unused positions to replace this edition.')
-        db.execute('UPDATE daily SET day=? WHERE day=?',('retired:'+edition+':'+uid(),key))
+        raise ValueError('Only today or tomorrow may be prepared.')
     return daily_ids(db,edition,True)
 
+def new_refresh_run(db,user_id,timed):
+    """Select five unranked practice boards, disjoint from the preceding refresh."""
+    previous=db.execute("""SELECT s.positions FROM refresh_sets s JOIN runs r ON r.id=s.run_id
+        WHERE r.user_id=? ORDER BY r.created DESC,r.rowid DESC LIMIT 1""",(user_id,)).fetchone()
+    excluded=set(json.loads(previous['positions'])) if previous else set()
+    ids=[p for p in pool_ids(db,False,True) if p not in excluded]
+    if len(ids)<ROUNDS:
+        raise ValueError('Not enough different practice positions to create another five-board set. Import more positions.')
+    selected=random.SystemRandom().sample(ids,ROUNDS)
+    ident=uid()
+    db.execute('INSERT INTO runs VALUES(?,?,?,?,?,?,?,NULL)',(ident,user_id,'refresh',int(timed),None,ROUNDS,time.time()))
+    db.execute('UPDATE refresh_sets SET superseded=1 WHERE run_id IN (SELECT id FROM runs WHERE user_id=? AND mode=? AND finished IS NULL) AND superseded=0',(user_id,'refresh'))
+    db.execute('INSERT INTO refresh_sets(run_id,positions) VALUES(?,?)',(ident,json.dumps(selected)))
+    return ident
+
+def refresh_closed(db,run):
+    return run['mode']=='refresh' and bool(db.execute('SELECT superseded FROM refresh_sets WHERE run_id=?',(run['id'],)).fetchone()[0])
+
 def points(best, candidate):
-    """Expected-result loss in percentage points; one-point tie tolerance."""
+    """Expected-result loss with full credit reserved for the top-ranked UCI."""
     if best['uci']==candidate['uci']: return 100
     loss=max(0.0,100*(best['expectation']-candidate['expectation']))
     if best.get('mate') is not None and best['mate']>0 and not (candidate.get('mate') is not None and candidate['mate']>0):
         loss=max(loss,15)
-    return max(0,min(100,round(100*2**(-max(0,loss-1)/15))))
+    return max(0,min(99,round(100*2**(-max(0,loss-1)/15))))
 
 def distribution(db, run, row):
     if run['mode'] not in ('solo','daily'): return None

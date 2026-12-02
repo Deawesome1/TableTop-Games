@@ -29,10 +29,15 @@ echo "git $*" >> "$CALLS"
 if [[ "$*" == 'branch --show-current' ]]; then echo best-move; fi
 """)
     git.chmod(0o755)
+    opener=tools/'xdg-open'
+    opener.write_text('#!/bin/bash\necho "open $*" >> "$CALLS"\n')
+    opener.chmod(0o755)
     env={k:v for k,v in os.environ.items() if not k.startswith('BESTMOVE_')}
     env.update(PATH=str(tools)+os.pathsep+env['PATH'],CALLS=str(calls))
     subprocess.run([str(CLI),'--refresh','--tomorrow'],cwd=tmp_path,env=env,check=True)
     assert 'compose exec -T bestmove python -m bestmove.daily_admin refresh --tomorrow' in calls.read_text()
+    subprocess.run([str(CLI),'--refresh'],cwd=tmp_path,env=env,check=True)
+    assert 'open https://example.test/#refresh' in calls.read_text()
     subprocess.run([str(CLI),'--update'],cwd=tmp_path,env=env,check=True)
     log=calls.read_text()
     assert 'git pull --ff-only origin best-move' in log

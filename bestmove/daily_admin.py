@@ -15,7 +15,7 @@ def main():
         if args.action=='refresh':
             try: ids=core.refresh_daily(db,edition)
             except ValueError as exc: raise SystemExit(str(exc))
-            print(f'Five boards prepared for {edition}: {len(ids)}')
+            print(f'Canonical five boards prepared for {edition}: {len(ids)}')
         else:
             row=db.execute('SELECT positions FROM daily WHERE day=?',('everyday:'+edition,)).fetchone()
             print(f'Edition {edition}: '+('assigned' if row else 'not yet assigned'))

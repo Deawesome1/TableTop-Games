@@ -7,8 +7,8 @@ cd "$ROOT"
 usage() {
     cat <<'HELP'
 BestMove — local service management
-  bestmove --refresh             Replace today's five boards (before any run)
-  bestmove --refresh --tomorrow  Prepare or replace tomorrow's five boards
+  bestmove --refresh             Open a fresh unranked five-board set
+  bestmove --refresh --tomorrow  Prepare tomorrow's persistent daily five
   bestmove --status              Service, tunnel and daily status
   bestmove --update              Fast-forward best-move and rebuild the app
   bestmove --start               Start app and existing BestMove ngrok tunnel
@@ -54,10 +54,17 @@ start_app(){
     compose up -d --wait --wait-timeout 90 "$@" bestmove
     if tunnel_exists; then docker start bestmove-ngrok >/dev/null; fi
 }
+open_site(){
+    retain_config
+    local url=${BESTMOVE_ORIGIN:-http://127.0.0.1:8000}
+    [[ "$url" =~ ^https?://[^[:space:]#]+$ ]] || fail 'Invalid configured origin.'
+    command -v xdg-open >/dev/null || fail "Open $url in a browser."
+    xdg-open "${url%/}/$1"
+}
 case "$1" in
     --refresh)
-        shift
-        compose exec -T bestmove python -m bestmove.daily_admin refresh "$@"
+        if [[ $# == 2 ]]; then compose exec -T bestmove python -m bestmove.daily_admin refresh --tomorrow
+        else open_site '#refresh'; fi
         ;;
     --status)
         compose ps
@@ -90,11 +97,6 @@ case "$1" in
         if tunnel_exists; then docker restart bestmove-ngrok >/dev/null; fi
         ;;
     --logs) compose logs --tail 80 bestmove ;;
-    --open)
-        retain_config
-        url=${BESTMOVE_ORIGIN:-http://127.0.0.1:8000}
-        [[ "$url" =~ ^https?://[^[:space:]]+$ ]] || fail 'Invalid configured origin.'
-        command -v xdg-open >/dev/null || fail "Open $url in a browser."
-        xdg-open "$url"
+    --open) open_site ''
         ;;
 esac

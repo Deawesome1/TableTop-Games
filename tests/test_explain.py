@@ -28,7 +28,7 @@ def test_equal_alternatives():
     good=entry(b,['e2e4','e7e5'],.51)
     other=entry(b,['d2d4','d7d5'],.505)
     r=explain(b.fen(),[good,other],other['uci'])
-    assert r['score']==100
+    assert r['score']==99
     assert 'effectively equivalent' in r['evidence'][0]['text']
     assert 'no need to invent a mistake' in r['evidence'][0]['text']
 

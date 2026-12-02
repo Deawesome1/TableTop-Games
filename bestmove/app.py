@@ -65,7 +65,7 @@ def me(request:Request,response:Response):
         if daily and daily['finished'] is None:
             daily,_=expire(db,daily,last_round(db,daily))
         stats=db.execute('SELECT COUNT(*) AS rounds,COALESCE(SUM(points),0) AS points,COALESCE(AVG(points),0) AS average FROM rounds JOIN runs ON runs.id=rounds.run_id WHERE runs.user_id=? AND points IS NOT NULL',(u['id'],)).fetchone()
-        runs=[dict(r) for r in db.execute("SELECT id,mode,timed,day,finished FROM runs WHERE user_id=? AND finished IS NULL AND mode IN ('daily','casual','endless') AND (mode!='daily' OR day=?) ORDER BY created DESC LIMIT 10",(u['id'],edition))]
+        runs=[dict(r) for r in db.execute("SELECT id,mode,timed,day,finished FROM runs WHERE user_id=? AND finished IS NULL AND mode IN ('daily','casual','endless','refresh') AND (mode!='daily' OR day=?) AND (mode!='refresh' OR id IN (SELECT run_id FROM refresh_sets WHERE superseded=0)) ORDER BY created DESC LIMIT 10",(u['id'],edition))]
         daily_progress=None if not daily else {'finished':daily['finished'] is not None,'scores':[r[0] for r in db.execute('SELECT points FROM rounds WHERE run_id=? AND points IS NOT NULL ORDER BY n',(daily['id'],))]}
         if daily_progress is not None: daily_progress['grades']=round_grades(db,daily['id'])
         engines=sorted({r['engine'] for r in db.execute('SELECT engine,source FROM positions') if json.loads(r['source']).get('pool')=='everyday'})
@@ -145,7 +145,7 @@ def round_grades(db, ident):
     return grades
 
 def snapshot(db,run,row=None):
-    out={'id':run['id'],'mode':run['mode'],'timed':bool(run['timed']),'total':run['total'],'day':run['day'],'finished':run['finished'] is not None,'server_now':time.time(),'daily_reset_at':core.daily_reset_at(run['day']) if run['mode'] in ('solo','daily') and run['day'] else None,'score':db.execute('SELECT COALESCE(SUM(points),0) FROM rounds WHERE run_id=?',(run['id'],)).fetchone()[0], 'scores':[r[0] for r in db.execute('SELECT points FROM rounds WHERE run_id=? AND points IS NOT NULL ORDER BY n',(run['id'],))], 'closed':run['mode'] in ('solo','daily') and run['day']!=core.today()}
+    out={'id':run['id'],'mode':run['mode'],'timed':bool(run['timed']),'total':run['total'],'day':run['day'],'finished':run['finished'] is not None,'server_now':time.time(),'daily_reset_at':core.daily_reset_at(run['day']) if run['mode'] in ('solo','daily') and run['day'] else None,'score':db.execute('SELECT COALESCE(SUM(points),0) FROM rounds WHERE run_id=?',(run['id'],)).fetchone()[0], 'scores':[r[0] for r in db.execute('SELECT points FROM rounds WHERE run_id=? AND points IS NOT NULL ORDER BY n',(run['id'],))], 'closed':(run['mode'] in ('solo','daily') and run['day']!=core.today()) or core.refresh_closed(db,run)}
     out['grades']=round_grades(db,run['id'])
     out['best_count']=out['grades'].count('Best move')
     if row is None: return out
@@ -157,19 +157,24 @@ def snapshot(db,run,row=None):
     return out
 
 def expire(db,run,row):
+    if core.refresh_closed(db,run): return run,row
     if row and row['points'] is None and row['deadline'] is not None and time.time()>=row['deadline']:
         core.finish_round(db,run,row,None,time.time()); row=last_round(db,run); run=db.execute('SELECT * FROM runs WHERE id=?',(run['id'],)).fetchone()
     return run,row
 
 @app.post('/api/runs')
 def start(body:Start,request:Request):
-    modes={'solo':'daily','daily':'daily','practice':'casual','casual':'casual','unlimited':'endless','endless':'endless'}
+    modes={'solo':'daily','daily':'daily','practice':'casual','casual':'casual','unlimited':'endless','endless':'endless','refresh':'refresh'}
     if body.mode not in modes: raise HTTPException(400,'Invalid mode.')
     mode=modes[body.mode]
     timed=True if mode=='daily' else body.timed
     day=core.today() if mode=='daily' else None
     with core.tx() as db:
         u=user(db,request)
+        if mode=='refresh':
+            try: ident=core.new_refresh_run(db,u['id'],timed)
+            except ValueError as e: raise HTTPException(503,str(e))
+            return snapshot(db,getrun(db,ident,request))
         if day:
             existing=db.execute("SELECT * FROM runs WHERE user_id=? AND day=? AND mode='daily'",(u['id'],day)).fetchone()
         else:
@@ -196,10 +201,13 @@ class NextRound(BaseModel):
 def next_round(ident:str,request:Request,body:NextRound=NextRound()):
     with core.tx() as db:
         run=getrun(db,ident,request); previous=last_round(db,run); run,row=expire(db,run,previous)
+        if core.refresh_closed(db,run): raise HTTPException(409,'This practice set has been replaced.')
         if run['mode'] in ('solo','daily') and run['day']!=core.today(): raise HTTPException(409,'This daily edition is closed.')
         if run['finished'] or (row and (row['points'] is None or (previous and previous['points'] is None))): return snapshot(db,run,row)
         n=1 if row is None else row['n']+1
         if run['mode'] in ('solo','daily'): pos=core.daily_ids(db,run['day'],run['mode']=='daily')[n-1]
+        elif run['mode']=='refresh':
+            pos=json.loads(db.execute('SELECT positions FROM refresh_sets WHERE run_id=?',(ident,)).fetchone()[0])[n-1]
         else:
             ids=core.pool_ids(db,False,run['mode'] in ('casual','endless')); recent=[r[0] for r in db.execute('SELECT position_id FROM rounds WHERE run_id=? ORDER BY n DESC LIMIT ?',(ident,max(0,len(ids)-1)))]
             pos=random.SystemRandom().choice([x for x in ids if x not in recent] or ids)
@@ -220,6 +228,7 @@ def submit(ident:str,body:Submit,request:Request):
         run=getrun(db,ident,request); row=last_round(db,run)
         if not row or row['n']!=body.round: raise HTTPException(409,'Round changed. Refresh your run.')
         if row['points'] is None:
+            if core.refresh_closed(db,run): raise HTTPException(409,'This practice set has been replaced.')
             if time.time()<row['started']: raise HTTPException(409,'The position is still loading.')
             if run['mode'] in ('solo','daily') and run['day']!=core.today(): raise HTTPException(409,'This daily edition is closed.')
             if body.move is not None and (row['deadline'] is None or time.time()<row['deadline']):

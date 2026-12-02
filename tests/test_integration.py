@@ -181,9 +181,10 @@ def test_unique_top_move_and_counts(client):
         grades=[m['grade'] for m in r['result']['moves']]
         assert grades.count('Best move')==1
         assert r['result']['grade']==('Best move' if n==1 else 'Excellent')
-    assert r['best_count']==1 and r['score']==500
+    assert r['best_count']==1 and r['score']==496
     assert r['grades']==['Best move']+['Excellent']*4
     assert client.get('/api/leaderboard').json()['entries'][0]['best']==1
+    assert client.get('/api/leaderboard').json()['entries'][0]['score']==496
     report=client.get(f'/api/runs/{ident}/rounds/5/explanation').json()
     assert report['grade']=='Excellent' and 'strong alternative' in report['humanized']
 
@@ -226,3 +227,39 @@ def test_refresh_profile_keeps_edition_reset_and_daily_identity(client):
         new=client.get('/api/me').json()
         assert new['daily_reset_at']==p['daily_reset_at']
         assert client.post('/api/runs',json={'mode':'daily'}).json()['id']==run['id']
+
+def test_fresh_five_is_random_persistent_and_unranked(client):
+    client.get('/api/me')
+    client.post('/api/register',json={'username':'freshplayer','password':'strong password 123'})
+    daily=client.post('/api/runs',json={'mode':'daily'}).json()
+    for n in range(1,6):
+        client.post(f"/api/runs/{daily['id']}/next",json={})
+        client.post(f"/api/runs/{daily['id']}/submit",json={'round':n,'move':'e2e4'})
+    before=client.get('/api/me').json()
+    first=client.post('/api/runs',json={'mode':'refresh','timed':False}).json()
+    assert first['mode']=='refresh' and first['total']==5 and first['day'] is None
+    with core.tx() as db:
+        a=json.loads(db.execute('SELECT positions FROM refresh_sets WHERE run_id=?',(first['id'],)).fetchone()[0])
+        official=core.daily_ids(db,daily['day'],True)
+        assert len(set(a))==5 and set(a).isdisjoint(official)
+    for n in range(1,6):
+        pos=client.post(f"/api/runs/{first['id']}/next",json={}).json()
+        assert pos['round']==n and pos['result'] is None
+        result=client.post(f"/api/runs/{first['id']}/submit",json={'round':n,'move':'d2d4'}).json()
+        assert result['result']['points']==99 and result['result']['social'] is None
+    assert result['finished'] and result['score']==495
+    second=client.post('/api/runs',json={'mode':'refresh','timed':False}).json()
+    assert second['id']!=first['id']
+    with core.tx() as db:
+        b=json.loads(db.execute('SELECT positions FROM refresh_sets WHERE run_id=?',(second['id'],)).fetchone()[0])
+        assert len(set(b))==5 and set(a).isdisjoint(b)
+        assert official==core.daily_ids(db,daily['day'],True)
+    client.post(f"/api/runs/{second['id']}/next",json={})
+    third=client.post('/api/runs',json={'mode':'refresh','timed':False}).json()
+    assert third['id']!=second['id']
+    assert client.post(f"/api/runs/{second['id']}/next",json={}).status_code==409
+    assert client.post(f"/api/runs/{second['id']}/submit",json={'round':1,'move':'e2e4'}).status_code==409
+    after=client.get('/api/me').json()
+    assert before['daily_progress']==after['daily_progress']
+    assert before['daily_reset_at']==after['daily_reset_at']
+    assert client.get('/api/leaderboard').json()['entries'][0]['score']==500
