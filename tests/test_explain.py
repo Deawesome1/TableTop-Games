@@ -60,9 +60,9 @@ def test_best_explains_concrete_chess_features():
     other=entry(b,['a2a3','e7e5'],.4)
     r=explain(b.fen(),[good,other],good['uci'])
     assert r['grade']=='Best move'
-    assert 'develops a knight' in r['summary']
-    assert 'knight from g1 to f3' in r['humanized']
-    assert 'middle of the board' in r['humanized']
+    assert 'knight' in r['summary'] and 'f3' in r['summary']
+    assert 'knight moves from g1 to f3' in r['humanized']
+    assert 'd4' in r['humanized'] or 'e5' in r['humanized']
 
 def test_blunder_explains_both_choices():
     b=chess.Board('4k3/8/8/3q4/4P3/8/8/4K3 w - - 0 1')
@@ -71,8 +71,8 @@ def test_blunder_explains_both_choices():
     r=explain(b.fen(),[good,bad],bad['uci'])
     assert r['grade']=='Blunder'
     assert 'captures your pawn' in r['summary']
-    assert 'capture the queen on d5' in r['humanized']
-    assert 'capture the pawn on e4' in r['humanized']
+    assert 'captures their queen on d5' in r['humanized']
+    assert 'captures your pawn on e4' in r['humanized']
 
 def test_equal_grade_is_not_best():
     b=chess.Board()
@@ -91,3 +91,42 @@ def test_mistake_and_inaccuracy_do_not_inherit_legacy_score_labels():
     assert r['grade']=='Mistake' and abs(r['expected_loss']-28)<1e-6
     assert r['score']<35
     assert 'mistake' in r['evidence'][0]['text'].lower()
+
+
+def test_lesson_replays_exact_pieces_squares_and_material():
+    b=chess.Board('4k3/8/8/3q4/4P3/8/8/4K3 w - - 0 1')
+    good=entry(b,['e4d5','e8d7'],.9)
+    bad=entry(b,['e1f1','d5e4'],.2)
+    r=explain(b.fen(),[good,bad],bad['uci'])
+    assert [x['label'] for x in r['lesson']]==['Your move','Best move']
+    played,best=r['lesson']
+    assert played['steps'][1]['san']=='Qxe4'
+    assert 'queen captures your pawn on e4' in played['steps'][1]['text']
+    assert 'e4' in played['steps'][1]['focus']
+    assert 'queen on d5' in best['steps'][0]['text']
+    assert best['steps'][0]['material_change']==9
+    assert '90.0%' in r['summary'] and '20.0%' in r['summary']
+
+def test_lesson_names_queen_exchange_and_en_passant_square():
+    b=chess.Board('4k3/8/8/3q4/4Q3/8/8/4K3 w - - 0 1')
+    # A queen trade is demonstrated only when both queens are actually captured.
+    b=chess.Board('4k3/8/2p5/3q4/4Q3/8/8/4K3 w - - 0 1')
+    good=entry(b,['e4d5','c6d5'],.5)
+    r=explain(b.fen(),[good],good['uci'])
+    assert 'both queens have come off' in r['humanized']
+    assert 'queen on d5' in r['humanized']
+    b=chess.Board('4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1')
+    good=entry(b,['e5d6'],.7)
+    r=explain(b.fen(),[good],good['uci'])
+    assert r['lesson'][0]['steps'][0]['capture_square']=='d5'
+    assert 'pawn on d5' in r['humanized']
+
+def test_lesson_does_not_invent_player_intent_or_forced_reply():
+    b=chess.Board()
+    a=entry(b,['g1f3','g8f6'],.55)
+    c=entry(b,['a2a3','e7e5'],.4)
+    r=explain(b.fen(),[a,c],c['uci'])
+    assert 'a3' in r['summary'] and 'Nf3' in r['summary']
+    assert 'not the only possible responses' in r['humanized']
+    assert 'you intended' not in r['humanized'].lower()
+    assert 'you were thinking' not in r['humanized'].lower()

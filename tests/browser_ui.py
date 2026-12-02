@@ -37,7 +37,7 @@ def main():
                             body=r.request.post_data_json; next_calls.append(body)
                             data=state(); data['starts_at']=data['server_now']+(2.4 if body.get('intro') else 0); data['deadline']=data['starts_at']+25
                         elif path.endswith('/submit'): data=state(True)
-                        elif path.endswith('/explanation'): data={'score':100,'best':state(True)['result']['chosen']|{'steps':[]},'chosen':state(True)['result']['chosen']|{'steps':[]},'evidence':[],'summary':'Nice work! The move controls the center.','humanized':'The pawn moves to e4 and controls the middle of the board.'}
+                        elif path.endswith('/explanation'): data={'score':100,'best':state(True)['result']['chosen']|{'steps':[]},'chosen':state(True)['result']['chosen']|{'steps':[]},'evidence':[],'summary':'Nice work! The move controls the center.','humanized':'The pawn moves to e4 and controls the middle of the board.','lesson':[{'label':'Best move','uci':'e2e4','san':'e4','through':1,'pivot':1,'steps':[{'ply':1,'uci':'e2e4','san':'e4','text':'Your pawn moves from e2 to e4.','focus':['e4','d5']}]}]}
                         else: data=state()
                         r.fulfill(json=data)
                     page.route('**/api/**',route)
@@ -108,6 +108,20 @@ def main():
                     assert page.locator('#humanizedExplanation').is_visible()
                     page.wait_for_function("document.querySelector('#humanizedExplanation').textContent.includes('middle of the board')")
                     assert page.locator('#board').is_visible()
+                    page.locator('#showCoachLessonBtn').click()
+                    assert page.locator('#lessonTab').is_visible()
+                    page.wait_for_function("document.querySelector('#lessonText').textContent.includes('Your pawn moves')")
+                    assert page.locator('#board [data-square=e4].lessonFocus img[data-piece=P]').count()==1
+                    assert page.locator('#board [data-square=d5].lessonFocus').count()==1
+                    page.locator('#lessonPrev').click()
+                    assert page.locator('#board [data-square=e2] img[data-piece=P]').count()==1
+                    page.locator('#lessonNext').click()
+                    assert page.locator('#board [data-square=e4] img[data-piece=P]').count()==1
+                    page.locator('#tabSummary').click()
+                    assert page.locator('#board .lessonFocus').count()==0
+                    assert page.locator('#board [data-square=e4] img[data-piece=P]').count()==1
+                    page.locator('#showLessonBtn').click()
+                    assert page.locator('#lessonTab').is_visible()
                     page.locator('#tabMoves').click()
                     page.locator('#moveList .moveRow').nth(1).click()
                     assert page.locator('#board [data-square=d4] img[data-piece=P]').count()==1

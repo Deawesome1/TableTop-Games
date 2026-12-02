@@ -50,10 +50,29 @@ def audit(board, analysis):
         assert report['grade']==core.move_grade(analysis[0],entry)
         assert report['expected_loss']==core.expected_loss(analysis[0],entry)
         assert report['summary'] and report['humanized']
-        assert len(report['summary'].split())<=130 and len(report['humanized'].split())<=260
+        assert len(report['summary'].split())<=190 and len(report['humanized'].split())<=400
         assert analysis[0]['san'] in report['summary']
         assert entry['san'] in report['summary']
         assert 'None' not in report['summary'] and 'None' not in report['humanized']
+        for lesson in report['lesson']:
+            stored=next(m for m in analysis if m['uci']==lesson['uci'])
+            assert 1<=lesson['pivot']<=lesson['through']<=len(lesson['steps'])
+            assert len(lesson['steps'])==len(stored['pv'][:10])
+            replay=board.copy(stack=False)
+            for step,pv in zip(lesson['steps'],stored['pv']):
+                move=replay.parse_uci(step['uci'])
+                assert move in replay.legal_moves and step['uci']==pv['uci'] and step['san']==replay.san(move)
+                assert step['text'] and step['focus']
+                assert all(chess.parse_square(s) in chess.SQUARES for s in step['focus'])
+                if replay.is_en_passant(move):
+                    assert step['capture_square']==chess.square_name(chess.square(chess.square_file(move.to_square),chess.square_rank(move.from_square)))
+                elif replay.is_capture(move):
+                    assert step['capture_square']==chess.square_name(move.to_square)
+                else:
+                    assert step['capture_square'] is None
+                replay.push(move)
+                assert replay.fen()==pv['fen']
+                assert step['check']==replay.is_check() and step['mate']==replay.is_checkmate()
         grades[report['grade']]+=1
         unknown+=int('do not establish' in report['summary'] or 'does not establish' in report['summary'])
         for question in ('Why was this better?','Did I lose material?','What was the reply?','Was there a tactic?'):
@@ -61,7 +80,7 @@ def audit(board, analysis):
             assert result['text'] and set(result['evidence_ids'])<= {e['id'] for e in report['evidence']}
             questions+=1
         if entry is analysis[0] or entry is analysis[-1] or (len(examples)<2 and report['grade']=='Excellent'):
-            examples.append({'fen':board.fen(),'move':entry['san'],'grade':report['grade'],'summary':report['summary'],'humanized':report['humanized']})
+            examples.append({'fen':board.fen(),'move':entry['san'],'grade':report['grade'],'summary':report['summary'],'humanized':report['humanized'],'lesson':report['lesson']})
     assert grades['Best move']==1
     timeout=explain(board.fen(),analysis,None)
     assert timeout['grade']=='Time expired' and timeout['summary']
