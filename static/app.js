@@ -27,6 +27,9 @@ function renderBoard(){
  if(!run||!run.fen)return;
  const fen=line&&pvIndex?line.pv[pvIndex-1].fen:run.fen, board=preview(fen,!run.result?choice:null), white=run.turn==='White';
  $('board').classList.toggle('reviewing',!!run.result);
+ // Review squares are read-only. Keep keyboard focus on the board as a group,
+ // not on an unrelated square left over from the player's move.
+ $('board').tabIndex=run.result?0:-1;
  const legal=run.result?[]:run.legal;
  const targets=new Set((hints&&!choice?legal:[]).filter(m=>m.slice(0,2)===selected).map(m=>m.slice(2,4)));
  const moving=run.result&&demoMove?demoMove.slice(0,2):null;
@@ -52,6 +55,7 @@ function renderBoard(){
   const p=board[sq];
   if(p&&!el.querySelector('img[data-piece]')){const list=reusable.get(p);const img=list?.pop()||window.BestMoveAppearance.piece(p);el.append(img);}
   el.setAttribute('aria-label',sq+(p?' '+(p===p.toUpperCase()?'white ':'black ')+names[p.toLowerCase()]:' empty')+(sq===moving?', moving piece':''));
+  el.tabIndex=run.result?-1:0;
   el.classList.remove('lessonFocus');
   el.classList.toggle('demoMoving',!!p&&sq===moving);
   el.classList.toggle('occupied',!!p);el.classList.toggle('selected',!run.result&&sq===selected);
@@ -153,7 +157,17 @@ function updateEval(fen){
 }
 function evaluation(m){return m.mate!==null?(m.mate>0?'M'+m.mate:'−M'+Math.abs(m.mate)):(m.cp>=0?'+':'')+(m.cp/100).toFixed(2);}
 let reviewToggle=null, reviewBefore=null, replayTimer=null, replayFrame=null,demoMove=null;
-function stopReplay(){clearTimeout(replayTimer);replayTimer=null;demoMove=null;if(replayFrame){replayFrame.cancel();replayFrame=null;}}
+let replayFlight=null,replayOrigin=null;
+function stopReplay(){
+ clearTimeout(replayTimer);replayTimer=null;demoMove=null;
+ if(replayFrame){replayFrame.cancel();replayFrame=null;}
+ if(replayFlight){replayFlight.remove();replayFlight=null;}
+ if(replayOrigin){replayOrigin.classList.remove('demoFlyingOrigin');replayOrigin=null;}
+ const board=$('board');
+ board.classList.remove('demoActive');
+ for(const el of board.querySelectorAll('.demoMoving'))el.classList.remove('demoMoving');
+ window.BestMoveClub.drawArrows(board,[],null);
+}
 function updateReplayButtons(){
  for(const [id,kind] of [['showChosenLine','chosen'],['showBestLine','best']]){
   const el=$(id);el.setAttribute('aria-pressed',String(reviewToggle===kind));
@@ -168,18 +182,34 @@ function demonstrateStep(index,done=()=>{}){
  stopReplay();
  if(!run?.result||!line?.pv?.[index-1])return;
  const currentRun=run,currentLine=line,move=line.pv[index-1].uci;
+ const board=$('board');
+ // A demonstration is an exclusive visual layer, never a mix of user
+ // annotations, legal-move arrows, or historical explanation focus squares.
+ window.BestMoveClub.clearArrows(board);
  pvIndex=index-1;demoMove=move;renderBoard();renderPV();renderMoves();
+ const valid=()=>run===currentRun&&line===currentLine&&!$('game').hidden&&demoMove===move;
+ function finish(){
+  if(!valid()){stopReplay();return;}
+  stopReplay();pvIndex=index;renderBoard();renderPV();renderMoves();done();
+ }
  replayTimer=setTimeout(()=>{
   replayTimer=null;
-  if(run!==currentRun||line!==currentLine||$('game').hidden){demoMove=null;return;}
-  const from=squareNodes.get(move.slice(0,2))?.getBoundingClientRect(),to=squareNodes.get(move.slice(2,4))?.getBoundingClientRect();
-  demoMove=null;pvIndex=index;renderBoard();renderPV();renderMoves();
-  const img=squareNodes.get(move.slice(2,4))?.querySelector('img[data-piece]');
-  if(from&&to&&img&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
-   replayFrame=img.animate([{translate:(from.x-to.x)+'px '+(from.y-to.y)+'px'},{translate:'0px 0px'}],{duration:240,easing:'ease-out'});
+  if(!valid()){stopReplay();return;}
+  const source=squareNodes.get(move.slice(0,2)),target=squareNodes.get(move.slice(2,4));
+  const img=source?.querySelector('img[data-piece]');
+  if(!img||!target||matchMedia('(prefers-reduced-motion: reduce)').matches||typeof img.animate!=='function'){
+   finish();return;
   }
-  done();
- },600);
+  // A single travelling piece, mounted above the board rather than clipped
+  // inside its destination square. The original board remains until arrival.
+  const from=source.getBoundingClientRect(),to=target.getBoundingClientRect(),b=board.getBoundingClientRect();
+  const flight=document.createElement('div');flight.className='demoFlight';flight.setAttribute('aria-hidden','true');
+  Object.assign(flight.style,{left:(from.left-b.left-board.clientLeft)+'px',top:(from.top-b.top-board.clientTop)+'px',width:from.width+'px',height:from.height+'px'});
+  const clone=img.cloneNode(true);clone.removeAttribute('id');flight.append(clone);board.append(flight);
+  replayFlight=flight;replayOrigin=img;img.classList.add('demoFlyingOrigin');
+  replayFrame=flight.animate([{transform:'translate(0,0)'},{transform:'translate('+(to.left-from.left)+'px,'+(to.top-from.top)+'px)'}],{duration:240,easing:'ease-in-out',fill:'forwards'});
+  replayFrame.finished.then(()=>{if(replayFlight===flight)finish();}).catch(()=>{});
+ },700);
 }
 function toggleReplay(kind){
  const m=kind==='chosen'?run?.result?.chosen:run?.result?.moves?.[0];
@@ -344,7 +374,7 @@ function playLesson(){
   const next=state.index+1;
   showLessonStep(next,true);
   if(next<state.branch.through)lessonTimer=setTimeout(advance,1800);
-  else{lessonTimer=setTimeout(()=>{lessonTimer=null;$('lessonPlay').textContent='Play';},950);}
+  else{lessonTimer=setTimeout(()=>{lessonTimer=null;$('lessonPlay').textContent='Play';},1250);}
  }
  lessonTimer=setTimeout(advance,700);
 }

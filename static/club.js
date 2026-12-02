@@ -85,7 +85,7 @@ window.BestMoveClub=(()=>{
  function round(r){if(r.mode==='daily'&&r.day&&(!day||r.day>=day)){syncClock(r);available=true;progress(r);countdown();}}
  progress(null);$('solo').disabled=true;setInterval(countdown,1000);
  const marks=new WeakMap(),legalMoves=new WeakMap(),demoMoves=new WeakMap();
- function clearArrows(board){marks.delete(board);drawArrows(board,legalMoves.get(board)||[]);}
+ function clearArrows(board){marks.delete(board);drawArrows(board,legalMoves.get(board)||[],demoMoves.get(board)||null);}
  function drawArrows(board,moves,demo=demoMoves.get(board)||null){
   legalMoves.set(board,moves);demoMoves.set(board,demo);
   moves=demo?[demo]:[...(arrows.checked?moves:[]),...(manual.checked?marks.get(board)||[]:[])];
@@ -110,12 +110,12 @@ window.BestMoveClub=(()=>{
  function bindArrows(board){
   let from=null,shiftFrom=null;
   const square=e=>{const el=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-square]');return el?.closest('.board')===board?el:null;};
-  function mark(a,b){if(!a||!b||a===b||!(/^[a-h][1-8]$/.test(a)&&/^[a-h][1-8]$/.test(b)))return;const m=a+b,list=marks.get(board)||[];marks.set(board,list.includes(m)?list.filter(x=>x!==m):[...list,m]);drawArrows(board,legalMoves.get(board)||[]);}
+  function mark(a,b){if(demoMoves.get(board))return;if(!a||!b||a===b||!(/^[a-h][1-8]$/.test(a)&&/^[a-h][1-8]$/.test(b)))return;const m=a+b,list=marks.get(board)||[];marks.set(board,list.includes(m)?list.filter(x=>x!==m):[...list,m]);drawArrows(board,legalMoves.get(board)||[]);}
   board.addEventListener('contextmenu',e=>{if(manual.checked)e.preventDefault();});
-  board.addEventListener('pointerdown',e=>{if(manual.checked&&e.button===2){from=square(e)?.dataset.square;e.preventDefault();}});
+  board.addEventListener('pointerdown',e=>{if(manual.checked&&e.button===2&&!demoMoves.get(board)){from=square(e)?.dataset.square;e.preventDefault();}});
   window.addEventListener('pointercancel',()=>{from=null;shiftFrom=null;});
   window.addEventListener('pointerup',e=>{if(e.button===2&&from){mark(from,square(e)?.closest('.board')===board?square(e)?.dataset.square:null);from=null;}});
-  board.addEventListener('click',e=>{if(manual.checked&&e.shiftKey){e.stopImmediatePropagation();e.preventDefault();const sq=e.target.closest('[data-square]')?.dataset.square;if(shiftFrom){mark(shiftFrom,sq);shiftFrom=null;}else shiftFrom=sq;}else if(e.detail&&marks.get(board)?.length){clearArrows(board);shiftFrom=null;}},true);
+  board.addEventListener('click',e=>{if(manual.checked&&e.shiftKey){e.stopImmediatePropagation();e.preventDefault();if(demoMoves.get(board)){shiftFrom=null;return;}const sq=e.target.closest('[data-square]')?.dataset.square;if(shiftFrom){mark(shiftFrom,sq);shiftFrom=null;}else shiftFrom=sq;}else if(e.detail&&marks.get(board)?.length){clearArrows(board);shiftFrom=null;}},true);
  }
  bindArrows($('board'));bindArrows($('roomBoard'));
  return {openSettings,profile,round,countdown,feedback,drawArrows,clearArrows};

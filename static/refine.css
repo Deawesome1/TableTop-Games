@@ -128,5 +128,14 @@ html[data-dark="on"] .moveRow.chosen.active{border-left:0;box-shadow:inset 3px 0
 /* Review never boxes a destination or previous move; only the current source. */
 #board.reviewing .square{box-shadow:none;background-image:none}
 #board.reviewing .square.demoMoving{box-shadow:inset 0 0 0 clamp(2px,.55cqw,3px) #111}
-#board.reviewing.demoActive .square:focus-visible{outline:none}
+#board.reviewing .square:focus-visible{outline:none}
 #board .demoArrow{opacity:.82}
+
+/* A single review marker, with no extra square-level focus or hint decorations. */
+#board.reviewing .square:not(.demoMoving){box-shadow:none;outline:none;background-image:none}
+#board.reviewing .square::before,#board.reviewing .square::after{content:none}
+#board.reviewing:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+#board.reviewing.demoActive:focus-visible{outline:none}
+#board .demoFlyingOrigin{visibility:hidden!important}
+#board .demoFlight{position:absolute;z-index:6;pointer-events:none;overflow:visible}
+#board .demoFlight img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform-origin:center;transform:scale(var(--piece-scale,1)) translate(var(--piece-x,0%),var(--piece-y,0%))}

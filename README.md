@@ -115,3 +115,6 @@ Selected, destination and lesson-focus squares use a single near-black 2–3 px 
 
 ### v0.16.3
 Only the current moving piece receives a black outline during review replay. A single automatic arrow leads to its destination, including L-shaped knight arrows. Both markers clear as the move is applied; paused/completed positions have no stale highlights. The automatic arrow is independent of optional gameplay hints; manual arrows remain available outside the demonstration. This applies to Show, forward PV stepping, My move and Best move. Gameplay and multiplayer selections are unchanged.
+
+### v0.16.4
+Replay uses an exclusive moving-piece marker and one source-to-destination arrow; stale manual annotations are cleared when replay starts, and square-level focus outlines/hint decorations are disabled in read-only review. A board-level travelling piece avoids clipped destination-cell animations. Move markers clear on arrival or cancellation. Browser regressions check all 64 computed square styles, consecutive white/black moves, old manual markings, and the absence of stale arrows or moving clones.

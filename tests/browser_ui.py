@@ -12,10 +12,11 @@ def reset_at(day):
     return (datetime.fromisoformat(day+'T00:00:00').replace(tzinfo=ZONE)+timedelta(days=1)).timestamp()
 FEN='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
 AFTER='rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'
+AFTER_E4_E5='rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2'
 AFTER_D4='rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq - 0 1'
 AFTER_D4_D5='rnbqkbnr/ppp1pppp/8/3p4/3P4/8/PPP1PPPP/RNBQKBNR w KQkq - 0 2'
 def state(result=False):
-    move={'uci':'e2e4','san':'e4','points':100,'grade':'Best move','cp':20,'mate':None,'expectation':.51,'pv':[{'uci':'e2e4','san':'e4','fen':AFTER}]}
+    move={'uci':'e2e4','san':'e4','points':100,'grade':'Best move','cp':20,'mate':None,'expectation':.51,'pv':[{'uci':'e2e4','san':'e4','fen':AFTER},{'uci':'e7e5','san':'e5','fen':AFTER_E4_E5}]}
     other={'uci':'d2d4','san':'d4','points':98,'grade':'Excellent','cp':-180,'mate':None,'expectation':.505,'pv':[{'uci':'d2d4','san':'d4','fen':AFTER_D4},{'uci':'d7d5','san':'d5','fen':AFTER_D4_D5}]}
     return {'id':'ui','mode':'daily','timed':True,'total':5,'day':EDITION,'finished':False,'closed':False,'server_now':time.time(),'daily_reset_at':reset_at(EDITION),'score':100 if result else 0,'scores':[100] if result else [],'round':1,'fen':FEN,'turn':'White','deadline':time.time()+25,'legal':[] if result else ['e2e3','e2e4','d2d3','d2d4'],'result':{'points':100,'grade':'Best move','move':'e2e4','chosen':move,'rank':1,'moves':[move,other],'source':{'white':'A','black':'B','date':'2025','played':'e4'},'engine':'fixture','social':None} if result else None}
 def main():
@@ -65,7 +66,7 @@ def main():
                             data=state(True)
                             data.update(finished=True,round=5,score=367,scores=[100,80,55,32,100],grades=['Best move','Okay','Inaccuracy','Mistake','Best move'],best_count=2)
                             completion['finished']=True
-                        elif path.endswith('/explanation'): data={'score':100,'best':state(True)['result']['chosen']|{'steps':[]},'chosen':state(True)['result']['chosen']|{'steps':[]},'evidence':[],'summary':'Nice work! The move controls the center.','humanized':'The pawn moves to e4 and controls the middle of the board.','lesson':[{'label':'Best move','uci':'e2e4','san':'e4','through':1,'pivot':1,'steps':[{'ply':1,'uci':'e2e4','san':'e4','text':'Your pawn moves from e2 to e4.','focus':['e4','d5']}]}]}
+                        elif path.endswith('/explanation'): data={'score':100,'best':state(True)['result']['chosen']|{'steps':[]},'chosen':state(True)['result']['chosen']|{'steps':[]},'evidence':[],'summary':'Nice work! The move controls the center.','humanized':'The pawn moves to e4 and controls the middle of the board.','lesson':[{'label':'Best move','uci':'e2e4','san':'e4','through':2,'pivot':1,'steps':[{'ply':1,'uci':'e2e4','san':'e4','text':'Your pawn moves from e2 to e4.','focus':['e4','d5']},{'ply':2,'uci':'e7e5','san':'e5','text':'Their pawn moves from e7 to e5.','focus':['e5','d4','f4']}]}]}
                         else: data=state()
                         r.fulfill(json=data)
                     engine_requests=[]
@@ -152,6 +153,11 @@ def main():
                     assert page.locator('#humanizedExplanation').is_visible()
                     expect(page.locator('#humanizedExplanation')).to_contain_text('middle of the board')
                     assert page.locator('#board').is_visible()
+                    # Deliberately leave unrelated manual markings and focus before replay.
+                    page.locator('#board [data-square=a3]').click(modifiers=['Shift'])
+                    page.locator('#board [data-square=b5]').click(modifiers=['Shift'])
+                    expect(page.locator('#board polyline[data-arrow=a3b5]')).to_have_count(1)
+                    page.locator('#board [data-square=h8]').focus()
                     page.locator('#showCoachLessonBtn').click()
                     assert page.locator('#lessonTab').is_visible()
                     moving=page.locator('#board .demoMoving')
@@ -164,14 +170,23 @@ def main():
                         expect(arrow).to_have_count(1)
                         expect(arrow).to_have_attribute('data-arrow',uci)
                         expect(page.locator('#board .selected,#board .target,#board .lessonFocus')).to_have_count(0)
+                        assert page.locator('#board .square').evaluate_all("els=>els.filter(e=>{const s=getComputedStyle(e);return s.boxShadow!=='none'||s.outlineStyle!=='none'||s.backgroundImage!=='none'}).map(e=>e.dataset.square)")==[source]
+                        expect(page.locator('#board .moveArrows polyline')).to_have_count(1)
                     def check_clear():
                         expect(moving).to_have_count(0)
                         expect(arrow).to_have_count(0)
+                        expect(page.locator('#board .demoFlight,#board .demoFlyingOrigin')).to_have_count(0)
                         expect(page.locator('#board .selected,#board .target,#board .lessonFocus')).to_have_count(0)
+                        assert page.locator('#board .square').evaluate_all("els=>els.every(e=>{const s=getComputedStyle(e);return s.boxShadow==='none'&&s.outlineStyle==='none'&&s.backgroundImage==='none'})")
+                        expect(page.locator('#board .moveArrows polyline')).to_have_count(0)
                     check_preview('e2','e2e4')
                     expect(page.locator('#board [data-square=e4] img[data-piece=P]')).to_have_count(1)
                     check_clear()
                     expect(page.locator('#lessonText')).to_contain_text('Your pawn moves')
+                    check_preview('e7','e7e5')
+                    expect(page.locator('#board [data-square=e5] img[data-piece=p]')).to_have_count(1)
+                    check_clear()
+                    page.locator('#lessonPrev').click()
                     page.locator('#lessonPrev').click()
                     assert page.locator('#board [data-square=e2] img[data-piece=P]').count()==1
                     check_clear()
