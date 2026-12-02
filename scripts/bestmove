@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# Local operator launcher. No public administrative endpoint.
+set -euo pipefail
+ROOT=$(cd -- "$(dirname -- "$(readlink -f -- "$0")")/.." && pwd)
+cd "$ROOT"
+
+usage() {
+    cat <<'HELP'
+BestMove — local service management
+  bestmove --refresh             Replace today's five boards (before any run)
+  bestmove --refresh --tomorrow  Prepare or replace tomorrow's five boards
+  bestmove --status              Service, tunnel and daily status
+  bestmove --update              Fast-forward best-move and rebuild the app
+  bestmove --start               Start app and existing BestMove ngrok tunnel
+  bestmove --stop                Stop app and existing BestMove ngrok tunnel
+  bestmove --restart             Restart app and existing BestMove ngrok tunnel
+  bestmove --logs                Recent application logs
+  bestmove --open                Open the configured website in your browser
+  bestmove --help                This help
+All daily editions reset at 12:00 AM Eastern.
+HELP
+}
+fail(){ printf 'BestMove: %s\n' "$*" >&2; exit 1; }
+action=$(printf '%s' "$@")
+case "$#:$action" in
+    0:|1:--help|1:-h) usage; exit 0 ;;
+esac
+case "${1:-}" in
+    --refresh) [[ $# == 1 || ( $# == 2 && $2 == --tomorrow ) ]] || fail 'Use --refresh [--tomorrow].' ;;
+    --status|--update|--start|--stop|--restart|--logs|--open) [[ $# == 1 ]] || fail 'Only one action may be selected.' ;;
+    *) usage >&2; exit 2 ;;
+esac
+command -v docker >/dev/null || fail 'Docker is not installed.'
+docker compose version >/dev/null || fail 'Docker Compose is unavailable.'
+compose(){ docker compose "$@"; }
+tunnel_exists(){ docker container inspect bestmove-ngrok >/dev/null 2>&1; }
+# Retain the live application's HTTPS settings when Compose recreates it.
+# Only allowlisted configuration is read; never export or display ngrok credentials.
+retain_config(){
+    local id key value config
+    id=$(compose ps -aq bestmove)
+    [[ -n "$id" ]] || return 0
+    config=$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$id")
+    while IFS='=' read -r key value; do
+        case "$key" in
+            BESTMOVE_ORIGIN|BESTMOVE_SECURE_COOKIE|BESTMOVE_NLP_URL|BESTMOVE_NLP_MODEL)
+                if [[ ! -v "$key" ]]; then export "$key=$value"; fi ;;
+        esac
+    done <<< "$config"
+}
+start_app(){
+    retain_config
+    export BESTMOVE_BIND=127.0.0.1
+    compose up -d --wait --wait-timeout 90 "$@" bestmove
+    if tunnel_exists; then docker start bestmove-ngrok >/dev/null; fi
+}
+case "$1" in
+    --refresh)
+        shift
+        compose exec -T bestmove python -m bestmove.daily_admin refresh "$@"
+        ;;
+    --status)
+        compose ps
+        if tunnel_exists; then
+            docker inspect --format 'ngrok tunnel: {{.State.Status}}' bestmove-ngrok
+        fi
+        if curl -fsS --max-time 5 http://127.0.0.1:8000/healthz >/dev/null; then
+            echo 'Local application: healthy'
+            compose exec -T bestmove python -m bestmove.daily_admin status
+        else
+            echo 'Local application: unavailable'
+            exit 1
+        fi
+        ;;
+    --update)
+        command -v git >/dev/null || fail 'Git is not installed.'
+        [[ $(git branch --show-current) == best-move ]] || fail 'Switch to the best-move branch first.'
+        # Capture live configuration before any rebuild or changes to Compose.
+        retain_config
+        git pull --ff-only origin best-move
+        start_app --build
+        ;;
+    --start) start_app ;;
+    --stop)
+        if tunnel_exists; then docker stop bestmove-ngrok >/dev/null; fi
+        compose stop bestmove
+        ;;
+    --restart)
+        compose restart bestmove
+        if tunnel_exists; then docker restart bestmove-ngrok >/dev/null; fi
+        ;;
+    --logs) compose logs --tail 80 bestmove ;;
+    --open)
+        retain_config
+        url=${BESTMOVE_ORIGIN:-http://127.0.0.1:8000}
+        [[ "$url" =~ ^https?://[^[:space:]]+$ ]] || fail 'Invalid configured origin.'
+        command -v xdg-open >/dev/null || fail "Open $url in a browser."
+        xdg-open "$url"
+        ;;
+esac
