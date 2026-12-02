@@ -51,7 +51,9 @@ window.BestMoveClub=(()=>{
   const remaining=[h,m,s].map(n=>String(n).padStart(2,'0')).join(':');
   const button=$('solo');
   const message='Next five boards in '+remaining;
+  $('completedReset').textContent=message;
   if(seconds===0){
+   $('completedReset').textContent='Checking next daily edition…';
    button.disabled=true;button.textContent='Checking next edition…';$('dailyNext').textContent='Checking next daily edition…';
    // Refresh the server's edition rather than granting another attempt based on a browser clock.
    if((!$('home').hidden||!$('dailyResults').hidden)&&performance.now()>=refreshAt&&window.BestMoveRefresh){
@@ -73,6 +75,7 @@ window.BestMoveClub=(()=>{
  function grade(s){return s>=85?'good':s>=70?'okay':s>=35?'inaccuracy':'blunder';}
  function progress(data){
   complete=Boolean(data?.finished);
+  $('dailyViewResults').hidden=!complete||!data?.id;
   const scores=data?.scores||[],bar=$('dailyProgress');bar.replaceChildren();
   for(let i=0;i<5;i++){const span=document.createElement('span');if(i<scores.length)span.dataset.grade=({'Best move':'best','Excellent':'good','Great':'good','Good':'good','Okay':'okay','Inaccuracy':'inaccuracy','Mistake':'mistake','Blunder':'blunder','Time expired':'blunder'})[data.grades?.[i]]||grade(scores[i]);bar.append(span);}
   bar.setAttribute('aria-label',scores.length+' of 5 positions played');

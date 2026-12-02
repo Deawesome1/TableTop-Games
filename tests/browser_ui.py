@@ -64,7 +64,7 @@ def main():
                             data['starts_at']=data['server_now']+(2.4 if body.get('intro') else 0); data['deadline']=data['starts_at']+25
                         elif path.endswith('/submit'):
                             data=state(True)
-                            data.update(finished=True,round=5,score=367,scores=[100,80,55,32,100],grades=['Best move','Okay','Inaccuracy','Mistake','Best move'],best_count=2)
+                            data.update(finished=True,round=5,score=367,scores=[100,80,55,32,100],grades=['Best move','Okay','Inaccuracy','Mistake','Best move'],best_count=2,completion={'community':{'count':4,'below':2,'tied':1,'scores':{'200':1,'300':1,'367':1,'500':1}},'record':{'streak':2,'played':3,'average':350,'best':400},'rounds':[{'round':i+1,'played':'e4','best':'e4','points':s,'grade':g} for i,(s,g) in enumerate(zip([100,80,55,32,100],['Best move','Okay','Inaccuracy','Mistake','Best move']))]})
                             completion['finished']=True
                         elif path.endswith('/explanation'): data={'score':100,'best':state(True)['result']['chosen']|{'steps':[]},'chosen':state(True)['result']['chosen']|{'steps':[]},'evidence':[],'summary':'Nice work! The move controls the center.','humanized':'The pawn moves to e4 and controls the middle of the board.','lesson':[{'label':'Best move','uci':'e2e4','san':'e4','through':2,'pivot':1,'steps':[{'ply':1,'uci':'e2e4','san':'e4','text':'Your pawn moves from e2 to e4.','focus':['e4','d5']},{'ply':2,'uci':'e7e5','san':'e5','text':'Their pawn moves from e7 to e5.','focus':['e5','d4','f4']}]}]}
                         else: data=state()
@@ -270,8 +270,19 @@ def main():
                     expect(page.locator('#completedScore')).to_have_text('367')
                     expect(page.locator('#completedBest')).to_have_text('2 / 5 best moves')
                     card=page.locator('.completionCard').bounding_box()
-                    assert card and card['width']<=351 and card['height']<=290, (size,card)
-                    assert page.locator('#completedBoards').count()==0
+                    assert card and card['width']<=571, (size,card)
+                    expect(page.locator('#completedTier')).to_have_text('Rook')
+                    expect(page.locator('#completedTrack .rankStep')).to_have_count(6)
+                    expect(page.locator('#completedTrack .earned')).to_contain_text('Rook')
+                    expect(page.locator('#completedCommunity')).to_contain_text('Ahead of 50% of 4 other players')
+                    expect(page.locator('#completedDistribution .distributionCol')).to_have_count(6)
+                    expect(page.locator('#completedRecord')).to_contain_text('2 day streak')
+                    page.locator('#completedTierGuide summary').click()
+                    expect(page.locator('#completedTierList .rankGuideRow')).to_have_count(6)
+                    page.locator('#completedTierGuide summary').click()
+                    page.locator('#completedRecap summary').click()
+                    expect(page.locator('#completedRounds .resultRound')).to_have_count(5)
+                    page.locator('#completedRecap summary').click()
                     expect(page.locator('.completionActions button')).to_have_count(3)
                     if size['width']==1440:
                         page.locator('#completedOther').click()

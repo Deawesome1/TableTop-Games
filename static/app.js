@@ -252,17 +252,77 @@ async function reveal(data){
   if(until>0)await new Promise(resolve=>setTimeout(resolve,until));
  }finally{scene.cleanup();document.body.classList.remove('launching');$('launchStatus').textContent='Position ready.';tick();}
 }
+const resultTiers=[
+ {name:'Pawn',piece:'P',min:0,max:149,note:'Every master starts somewhere.'},
+ {name:'Knight',piece:'N',min:150,max:249,note:'Finding your way through the position.'},
+ {name:'Bishop',piece:'B',min:250,max:349,note:'Seeing the board more clearly.'},
+ {name:'Rook',piece:'R',min:350,max:424,note:'Solid play. You held your ground.'},
+ {name:'Queen',piece:'Q',min:425,max:499,note:'An impressive command of the board.'},
+ {name:'King',piece:'K',min:500,max:500,note:'Five best moves. A perfect edition.'}
+];
+const resultTier=score=>resultTiers.find(t=>score>=t.min&&score<=t.max)||resultTiers[0];
+function resultIcon(piece){const img=window.BestMoveAppearance.piece(piece);img.classList.add('resultPiece');return img;}
+let completedRun=null;
 function dailyResults(data){
  if(!data?.finished||!setMode(data.mode))return;
- const scores=data.scores||[],grades=data.grades||[],total=data.total||5;
- $('completedEdition').textContent=dailyMode(data.mode)?'DAILY EDITION · '+data.day+' ET':'FRESH FIVE · UNRANKED';
- $('dailyResultsTitle').textContent=dailyMode(data.mode)?'Daily complete':'Practice complete';
- $('completedScore').textContent=String(data.score??scores.reduce((a,b)=>a+b,0));
+ completedRun=data;
+ const scores=data.scores||[],grades=data.grades||[],total=data.total||5,ranked=dailyMode(data.mode);
+ const score=data.score??scores.reduce((a,b)=>a+b,0),tier=resultTier(score),details=data.completion||{};
+ $('completedEdition').textContent=ranked?'DAILY EDITION · '+data.day+' ET':'FRESH FIVE · UNRANKED';
+ $('dailyResultsTitle').textContent=ranked?'Daily complete':'Practice complete';
+ $('completedScore').textContent=String(score);
  $('completedMax').textContent=' / '+(total*100);
  $('completedBest').textContent=(data.best_count??grades.filter(g=>g==='Best move').length)+' / '+total+' best moves';
+ $('completedPiece').replaceChildren(resultIcon(tier.piece));$('completedTier').textContent=tier.name;
+ $('completedTierNote').textContent=tier.note;
+ const track=document.createDocumentFragment(),guide=document.createDocumentFragment();
+ for(const t of resultTiers){
+  const cell=document.createElement('div');cell.className='rankStep';cell.classList.toggle('earned',t===tier);
+  if(t===tier)cell.setAttribute('aria-current','true');
+  cell.title=t.name+' · '+(t.min===t.max?t.min:t.min+'–'+t.max);
+  const label=document.createElement('span');label.textContent=t.name;cell.append(resultIcon(t.piece),label);track.append(cell);
+  const row=document.createElement('div');row.className='rankGuideRow';row.classList.toggle('earned',t===tier);
+  const name=document.createElement('strong');name.textContent=t.name;
+  const range=document.createElement('span');range.textContent=t.min===t.max?String(t.min):t.min+'–'+t.max;
+  const note=document.createElement('small');note.textContent=t.note;
+  row.append(resultIcon(t.piece),name,range,note);guide.append(row);
+ }
+ $('completedTrack').replaceChildren(track);$('completedTierList').replaceChildren(guide);
+ const peers=ranked?details.community:null,dist=$('completedDistribution');dist.replaceChildren();dist.hidden=!(peers?.count>0);
+ $('completedCommunity').textContent=!ranked?'Practice result · not ranked':!peers?.count?'No other completed results for this edition yet.':
+ 'Ahead of '+Math.round(100*peers.below/peers.count)+'% of '+peers.count+' other '+(peers.count===1?'player':'players')+(peers.tied?' · '+peers.tied+' tied':'')+(peers.count<20?' · small sample':'');
+ if(peers?.count){
+  for(const t of resultTiers){
+   const count=Object.entries(peers.scores||{}).reduce((n,[value,c])=>n+(Number(value)>=t.min&&Number(value)<=t.max?c:0),0);
+   const col=document.createElement('div');col.className='distributionCol';col.classList.toggle('earned',t===tier);
+   const n=document.createElement('span');n.textContent=String(count);
+   const bar=document.createElement('div');bar.className='distributionBar';bar.style.height=Math.max(2,Math.round(48*count/peers.count))+'px';
+   const label=document.createElement('small');label.textContent=t.name;
+   col.title=t.name+': '+count+' other players';col.append(n,bar,label);dist.append(col);
+  }
+ }
+ const rounds=details.rounds||scores.map((points,i)=>({round:i+1,points,grade:grades[i]})),recap=document.createDocumentFragment();
+ for(const r of rounds){
+  const item=document.createElement('div');item.className='resultRound';item.dataset.grade=gradeClass(r.grade);
+  const n=document.createElement('strong');n.textContent=String(r.round);
+  const desc=document.createElement('div');const label=document.createElement('strong');label.textContent=r.grade||'Reviewed';
+  const sub=document.createElement('small');sub.textContent=r.best?'You: '+(r.played||'Time expired')+' · Best: '+r.best:'';
+  desc.append(label,sub);const pts=document.createElement('strong');pts.textContent=r.points+' / 100';item.append(n,desc,pts);recap.append(item);
+ }
+ $('completedRounds').replaceChildren(recap);$('completedRecap').open=false;$('completedTierGuide').open=false;
+ const record=ranked?details.record:null;$('completedRecord').hidden=!record;
+ $('completedRecord').textContent=record?record.streak+' day streak · '+record.played+' played · avg '+record.average+' · best '+record.best:'';
+ $('completedReset').hidden=!ranked;$('completedCopyStatus').textContent='';
  window.BestMoveClub.round(data);page('dailyResults');window.BestMoveClub.countdown();
  $('dailyResultsTitle').focus({preventScroll:true});
 }
+$('completedCopy').onclick=async()=>{
+ if(!completedRun)return;
+ const d=completedRun,score=d.score??d.scores.reduce((a,b)=>a+b,0);
+ const message='best-move. '+(dailyMode(d.mode)?d.day:'Fresh five')+'\n'+resultTier(score).name+' · '+score+' / 500\n'+(d.best_count??0)+' / 5 best moves\n'+(d.grades||[]).map(g=>g==='Best move'?'★':['Excellent','Great','Good'].includes(g)?'■':g==='Okay'?'▪':'·').join(' ')+'\n'+location.origin;
+ try{await navigator.clipboard.writeText(message);$('completedCopyStatus').textContent='Result copied.';$('completedCopy').textContent='Copied ✓';setTimeout(()=>{$('completedCopy').textContent='Copy result';},1500);}
+ catch{$('completedCopyStatus').textContent='Clipboard unavailable.';notice(message);}
+};
 async function start(mode,clock=timed()){
  if(dailyMode(mode)&&$('solo').disabled&&!$('home').hidden)return;
  await window.BestMoveAppearance.ready();
@@ -283,6 +343,12 @@ async function freshFive(){
  finally{button.disabled=false;button.textContent='↻ Refresh boards';}
 }
 $('dailyRefresh').onclick=()=>act(freshFive);
+$('dailyViewResults').onclick=()=>act(async()=>{
+ const id=profile?.daily_progress?.id||completedRun?.id;
+ if(!id)return;
+ const data=await api('/runs/'+encodeURIComponent(id));
+ if(data.finished&&dailyMode(data.mode))dailyResults(data);
+});
 $('completedInfinite').onclick=()=>act(()=>start('unlimited'));
 $('completedMenu').onclick=()=>act(async()=>{page('home');await loadProfile();});
 $('completedOther').onclick=()=>act(async()=>page('more'));

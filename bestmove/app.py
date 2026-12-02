@@ -67,7 +67,7 @@ def me(request:Request,response:Response):
         stats=db.execute('SELECT COUNT(*) AS rounds,COALESCE(SUM(points),0) AS points,COALESCE(AVG(points),0) AS average FROM rounds JOIN runs ON runs.id=rounds.run_id WHERE runs.user_id=? AND points IS NOT NULL',(u['id'],)).fetchone()
         runs=[dict(r) for r in db.execute("SELECT id,mode,timed,day,finished FROM runs WHERE user_id=? AND finished IS NULL AND mode IN ('daily','casual','endless','refresh') AND (mode!='daily' OR day=?) AND (mode!='refresh' OR id IN (SELECT run_id FROM refresh_sets WHERE superseded=0)) ORDER BY created DESC LIMIT 10",(u['id'],edition))]
         daily_progress=None if not daily else {'finished':daily['finished'] is not None,'scores':[r[0] for r in db.execute('SELECT points FROM rounds WHERE run_id=? AND points IS NOT NULL ORDER BY n',(daily['id'],))]}
-        if daily_progress is not None: daily_progress['grades']=round_grades(db,daily['id'])
+        if daily_progress is not None: daily_progress.update(grades=round_grades(db,daily['id']),id=daily['id'])
         engines=sorted({r['engine'] for r in db.execute('SELECT engine,source FROM positions') if json.loads(r['source']).get('pool')=='everyday'})
         assigned=db.execute('SELECT 1 FROM daily WHERE day=?',('everyday:'+edition,)).fetchone()
         used={p for r in db.execute('SELECT positions FROM daily') for p in json.loads(r[0])}
@@ -144,10 +144,46 @@ def round_grades(db, ident):
         grades.append(core.move_grade(analysis[0],candidate) if analysis else 'Time expired')
     return grades
 
+def completion_details(db,run,score):
+    """Only completed, owned five-board runs receive their full recap."""
+    rows=db.execute("""SELECT q.n,q.move,q.points,p.analysis FROM rounds q
+        JOIN positions p ON p.id=q.position_id WHERE q.run_id=? AND q.points IS NOT NULL ORDER BY q.n""",(run['id'],))
+    rounds=[]
+    for row in rows:
+        analysis=json.loads(row['analysis'])
+        chosen=next((m for m in analysis if m['uci']==row['move']),None)
+        rounds.append({'round':row['n'],'played':chosen['san'] if chosen else None,
+                       'best':analysis[0]['san'],'points':row['points'],'grade':core.move_grade(analysis[0],chosen)})
+    result={'rounds':rounds,'community':None,'record':None}
+    if run['mode'] not in ('daily','solo'):return result
+    # All completed official editions, including guests, rather than the top-100
+    # named leaderboard. Exclude this player from the comparison.
+    peers=db.execute("""SELECT SUM(q.points) AS score FROM runs r JOIN rounds q ON q.run_id=r.id
+        WHERE r.mode=? AND r.day=? AND r.timed=? AND r.finished IS NOT NULL AND r.user_id<>?
+        GROUP BY r.id HAVING COUNT(q.points)=5""",(run['mode'],run['day'],run['timed'],run['user_id'])).fetchall()
+    histogram={}
+    for peer in peers:
+        value=peer['score'];histogram[value]=histogram.get(value,0)+1
+    result['community']={'count':len(peers),'below':sum(n for value,n in histogram.items() if value<score),
+                         'tied':histogram.get(score,0),'scores':histogram}
+    history=db.execute("""SELECT r.day,SUM(q.points) AS score FROM runs r JOIN rounds q ON q.run_id=r.id
+        WHERE r.user_id=? AND r.mode IN ('daily','solo') AND r.finished IS NOT NULL
+        GROUP BY r.id HAVING COUNT(q.points)=5""",(run['user_id'],)).fetchall()
+    # Preserve historical editions while treating any legacy duplicate date once.
+    by_day={}
+    for row in history:by_day[row['day']]=max(by_day.get(row['day'],0),row['score'])
+    values=list(by_day.values())
+    result['record']={'played':len(values),'average':round(sum(values)/len(values)) if values else 0,
+                      'best':max(values,default=0),'streak':core.streak(by_day,core.today())}
+    return result
+
+
 def snapshot(db,run,row=None):
     out={'id':run['id'],'mode':run['mode'],'timed':bool(run['timed']),'total':run['total'],'day':run['day'],'finished':run['finished'] is not None,'server_now':time.time(),'daily_reset_at':core.daily_reset_at(run['day']) if run['mode'] in ('solo','daily') and run['day'] else None,'score':db.execute('SELECT COALESCE(SUM(points),0) FROM rounds WHERE run_id=?',(run['id'],)).fetchone()[0], 'scores':[r[0] for r in db.execute('SELECT points FROM rounds WHERE run_id=? AND points IS NOT NULL ORDER BY n',(run['id'],))], 'closed':(run['mode'] in ('solo','daily') and run['day']!=core.today()) or core.refresh_closed(db,run)}
     out['grades']=round_grades(db,run['id'])
     out['best_count']=out['grades'].count('Best move')
+    if out['finished'] and run['mode'] in ('daily','solo','refresh'):
+        out['completion']=completion_details(db,run,out['score'])
     if row is None: return out
     pos=db.execute('SELECT * FROM positions WHERE id=?',(row['position_id'],)).fetchone()
     board=chess.Board(pos['fen']); out.update({'round':row['n'],'fen':pos['fen'],'turn':'White' if board.turn else 'Black','deadline':row['deadline'],'starts_at':row['started'],'legal':[m.uci() for m in board.legal_moves] if row['points'] is None else [],'result':None})

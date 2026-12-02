@@ -118,3 +118,6 @@ Only the current moving piece receives a black outline during review replay. A s
 
 ### v0.16.4
 Replay uses an exclusive moving-piece marker and one source-to-destination arrow; stale manual annotations are cleared when replay starts, and square-level focus outlines/hint decorations are disabled in read-only review. A board-level travelling piece avoids clipped destination-cell animations. Move markers clear on arrival or cancellation. Browser regressions check all 64 computed square styles, consecutive white/black moves, old manual markings, and the absence of stale arrows or moving clones.
+
+## v0.17 — Daily results scorecard
+Six expressive score tiers: Pawn 0–149, Knight 150–249, Bishop 250–349, Rook 350–424, Queen 425–499, King 500. These are game result tiers, not Elo ratings. Results show the earned piece, peer score distribution (completed official runs only, excluding the player; ties not beaten), expandable move recap and rank guide, daily record and reset countdown. Fresh Five uses the same score tiers but no ranked record or comparison. The locked daily remains disabled with a separate results link. No scoring or scheduling changes.

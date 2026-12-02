@@ -263,3 +263,27 @@ def test_fresh_five_is_random_persistent_and_unranked(client):
     assert before['daily_progress']==after['daily_progress']
     assert before['daily_reset_at']==after['daily_reset_at']
     assert client.get('/api/leaderboard').json()['entries'][0]['score']==500
+
+
+def test_completed_scorecard_compares_only_completed_daily_peers(client):
+    client.get('/api/me')
+    def play(move):
+        r=client.post('/api/runs',json={'mode':'daily'}).json()
+        for n in range(1,6):
+            client.post(f"/api/runs/{r['id']}/next",json={})
+            r=client.post(f"/api/runs/{r['id']}/submit",json={'round':n,'move':move}).json()
+            if n<5:assert 'completion' not in r
+        return r
+    first=play('d2d4')
+    assert first['completion']['community']['count']==0
+    assert first['completion']['rounds'][0]=={'round':1,'played':'d4','best':'e4','points':99,'grade':'Excellent'}
+    client.post('/api/logout',json={});client.get('/api/me')
+    second=play('e2e4')
+    assert second['completion']['community']=={'count':1,'below':1,'tied':0,'scores':{'495':1}}
+    assert second['completion']['record']=={'played':1,'average':500,'best':500,'streak':1}
+    assert client.get('/api/me').json()['daily_progress']['id']==second['id']
+    client.post('/api/logout',json={});client.get('/api/me')
+    third=play('e2e4')
+    assert third['completion']['community']['count']==2
+    assert third['completion']['community']['below']==1
+    assert third['completion']['community']['tied']==1
