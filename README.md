@@ -112,3 +112,6 @@ Post-move review and lesson markers are now soft, theme-specific square tints be
 
 ### v0.16.2
 Selected, destination and lesson-focus squares use a single near-black 2–3 px inset perimeter ring beneath the artwork in both light and dark mode. Duplicate focus outlines and colored review shading are removed. Versioned stylesheet URLs avoid stale colored highlights after deployment.
+
+### v0.16.3
+Only the current moving piece receives a black outline during review replay. A single automatic arrow leads to its destination, including L-shaped knight arrows. Both markers clear as the move is applied; paused/completed positions have no stale highlights. The automatic arrow is independent of optional gameplay hints; manual arrows remain available outside the demonstration. This applies to Show, forward PV stepping, My move and Best move. Gameplay and multiplayer selections are unchanged.

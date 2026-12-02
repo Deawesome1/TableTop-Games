@@ -124,3 +124,9 @@ html[data-dark="on"] .moveRow.chosen.active{border-left:0;box-shadow:inset 3px 0
 .board .square:is(.selected,.target,.lessonFocus):focus-visible{
  outline:none;
 }
+
+/* Review never boxes a destination or previous move; only the current source. */
+#board.reviewing .square{box-shadow:none;background-image:none}
+#board.reviewing .square.demoMoving{box-shadow:inset 0 0 0 clamp(2px,.55cqw,3px) #111}
+#board.reviewing.demoActive .square:focus-visible{outline:none}
+#board .demoArrow{opacity:.82}

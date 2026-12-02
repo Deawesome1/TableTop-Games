@@ -154,36 +154,39 @@ def main():
                     assert page.locator('#board').is_visible()
                     page.locator('#showCoachLessonBtn').click()
                     assert page.locator('#lessonTab').is_visible()
+                    moving=page.locator('#board .demoMoving')
+                    arrow=page.locator('#board .demoArrow polyline')
+                    def check_preview(source,uci):
+                        expect(moving).to_have_count(1)
+                        expect(moving).to_have_attribute('data-square',source)
+                        expect(moving.locator('img[data-piece]')).to_have_count(1)
+                        assert moving.evaluate("e=>getComputedStyle(e).boxShadow").startswith('rgb(17, 17, 17)')
+                        expect(arrow).to_have_count(1)
+                        expect(arrow).to_have_attribute('data-arrow',uci)
+                        expect(page.locator('#board .selected,#board .target,#board .lessonFocus')).to_have_count(0)
+                    def check_clear():
+                        expect(moving).to_have_count(0)
+                        expect(arrow).to_have_count(0)
+                        expect(page.locator('#board .selected,#board .target,#board .lessonFocus')).to_have_count(0)
+                    check_preview('e2','e2e4')
+                    expect(page.locator('#board [data-square=e4] img[data-piece=P]')).to_have_count(1)
+                    check_clear()
                     expect(page.locator('#lessonText')).to_contain_text('Your pawn moves')
-                    assert page.locator('#board [data-square=e4].lessonFocus img[data-piece=P]').count()==1
-                    assert page.locator('#board [data-square=d5].lessonFocus').count()==1
-                    # Exactly one black perimeter ring, without covering the piece.
-                    focus=page.locator('#board [data-square=e4]')
-                    empty_focus=page.locator('#board [data-square=d5]')
-                    origin=page.locator('#board [data-square=e2]')
-                    normal=page.locator('#board [data-square=a4]')
-                    def check_ring(square):
-                        style=square.evaluate("""e=>{const s=getComputedStyle(e);return {shadow:s.boxShadow,background:s.backgroundImage,before:getComputedStyle(e,'::before').content}}""")
-                        assert style['shadow'].startswith('rgb(17, 17, 17)') and 'inset' in style['shadow'],style
-                        assert style['background']=='none' and style['before'] in ('none','normal'),style
-                        assert square.evaluate("e=>parseFloat(getComputedStyle(e).boxShadow.match(/([0-9.]+)px inset$/)?.[1]||'0')")<=3
-                    for dark in (False,True,False):
-                        page.locator('#settingsBtn').click()
-                        page.locator('#darkSetting').set_checked(dark)
-                        page.locator('#doneSettings').click()
-                        for square in (focus,empty_focus,origin):check_ring(square)
-                        expect(normal).to_have_css('box-shadow','none')
-                        assert focus.locator('img[data-piece=P]').count()==1
-                        assert page.locator('#board').bounding_box()==original_board
-                    focus.focus()
-                    expect(focus).to_have_css('outline-style','none')
                     page.locator('#lessonPrev').click()
                     assert page.locator('#board [data-square=e2] img[data-piece=P]').count()==1
+                    check_clear()
+                    page.locator('#settingsBtn').click()
+                    page.locator('#darkSetting').check()
+                    page.locator('#doneSettings').click()
                     page.locator('#lessonNext').click()
-                    assert page.locator('#board [data-square=e4] img[data-piece=P]').count()==1
+                    check_preview('e2','e2e4')
+                    expect(page.locator('#board [data-square=e4] img[data-piece=P]')).to_have_count(1)
+                    check_clear()
+                    page.locator('#settingsBtn').click()
+                    page.locator('#darkSetting').uncheck()
+                    page.locator('#doneSettings').click()
                     page.locator('#tabSummary').click()
-                    assert page.locator('#board .lessonFocus').count()==0
-                    expect(empty_focus).to_have_css('box-shadow','none')
+                    check_clear()
                     assert page.locator('#board [data-square=e4] img[data-piece=P]').count()==1
                     page.locator('#showLessonBtn').click()
                     assert page.locator('#lessonTab').is_visible()
@@ -192,14 +195,18 @@ def main():
                     assert page.locator('#board [data-square=d4] img[data-piece=P]').count()==1
                     expect(page.locator('#evalNumber')).to_have_text('−1.8')
                     page.locator('#nextPV').click()
+                    check_preview('d7','d7d5')
                     expect(page.locator('#evalNumber')).to_have_text('+2.8')
+                    check_clear()
                     expect(page.locator('#evalRail')).to_have_attribute('aria-label','Stockfish: White advantage 2.75 · Browser Stockfish · depth 12')
                     page.locator('#prevPV').click()
                     expect(page.locator('#evalNumber')).to_have_text('−1.8')
                     for button in ('showChosenLine','showBestLine'):
                         page.locator('#'+button).click()
                         assert page.locator('#'+button).get_attribute('aria-pressed')=='true'
+                        check_preview('e2','e2e4')
                         page.locator('#board [data-square=e4] img[data-piece=P]').wait_for()
+                        check_clear()
                         page.locator('#'+button).click()
                         assert page.locator('#'+button).get_attribute('aria-pressed')=='false'
                         page.locator('#board [data-square=d4] img[data-piece=P]').wait_for()

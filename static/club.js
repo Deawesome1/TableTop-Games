@@ -84,12 +84,13 @@ window.BestMoveClub=(()=>{
  function profile(p){syncClock(p);available=p.daily_available!==false;$('dailyStreak').textContent=p.streak+' DAY STREAK';progress(p.daily_progress);countdown();}
  function round(r){if(r.mode==='daily'&&r.day&&(!day||r.day>=day)){syncClock(r);available=true;progress(r);countdown();}}
  progress(null);$('solo').disabled=true;setInterval(countdown,1000);
- const marks=new WeakMap(),legalMoves=new WeakMap();
+ const marks=new WeakMap(),legalMoves=new WeakMap(),demoMoves=new WeakMap();
  function clearArrows(board){marks.delete(board);drawArrows(board,legalMoves.get(board)||[]);}
- function drawArrows(board,moves){
-  legalMoves.set(board,moves);moves=[...(arrows.checked?moves:[]),...(manual.checked?marks.get(board)||[]:[])];
+ function drawArrows(board,moves,demo=demoMoves.get(board)||null){
+  legalMoves.set(board,moves);demoMoves.set(board,demo);
+  moves=demo?[demo]:[...(arrows.checked?moves:[]),...(manual.checked?marks.get(board)||[]:[])];
   board.querySelector('.moveArrows')?.remove();if(!moves.length)return;
-  const cells=Array.from(board.querySelectorAll('.square')),ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 8 8');svg.setAttribute('class','moveArrows');svg.setAttribute('aria-hidden','true');
+  const cells=Array.from(board.querySelectorAll('.square')),ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 8 8');svg.setAttribute('class',demo?'moveArrows demoArrow':'moveArrows');svg.setAttribute('aria-hidden','true');
   const seen=new Set();
   for(const move of moves){const key=move.slice(0,4);if(seen.has(key))continue;seen.add(key);const from=cells.findIndex(e=>e.dataset.square===key.slice(0,2)),to=cells.findIndex(e=>e.dataset.square===key.slice(2,4));if(from<0||to<0)continue;
    const x=from%8+.5,y=Math.floor(from/8)+.5,X=to%8+.5,Y=Math.floor(to/8)+.5,dx=X-x,dy=Y-y;
@@ -102,8 +103,8 @@ window.BestMoveClub=(()=>{
    const tipX=X-.09*ux,tipY=Y-.09*uy,baseX=tipX-.26*ux,baseY=tipY-.26*uy;
    const path=document.createElementNS(ns,'polyline');path.setAttribute('data-arrow',key);path.setAttribute('data-shape',knight?'knight':'straight');
    path.setAttribute('points',[[x+.12*sx,y+.12*sy],...(bend?[bend]:[]),[baseX,baseY]].map(p=>p.join(',')).join(' '));
-   for(const [k,v] of Object.entries({fill:'none',stroke:'#476b49','stroke-width':.15,'stroke-linecap':'round','stroke-linejoin':'round'}))path.setAttribute(k,v);svg.append(path);
-   const head=document.createElementNS(ns,'polygon');head.setAttribute('points',[[tipX,tipY],[baseX-.15*uy,baseY+.15*ux],[baseX+.15*uy,baseY-.15*ux]].map(p=>p.join(',')).join(' '));head.setAttribute('fill','#476b49');svg.append(head);
+   for(const [k,v] of Object.entries({fill:'none',stroke:demo?'#222':'#476b49','stroke-width':.15,'stroke-linecap':'round','stroke-linejoin':'round'}))path.setAttribute(k,v);svg.append(path);
+   const head=document.createElementNS(ns,'polygon');head.setAttribute('points',[[tipX,tipY],[baseX-.15*uy,baseY+.15*ux],[baseX+.15*uy,baseY-.15*ux]].map(p=>p.join(',')).join(' '));head.setAttribute('fill',demo?'#222':'#476b49');svg.append(head);
   }board.append(svg);
  }
  function bindArrows(board){
