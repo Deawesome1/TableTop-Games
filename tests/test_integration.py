@@ -215,3 +215,14 @@ def test_daily_unavailable_when_no_unused_positions(client):
         ids=core.pool_ids(db,True,True)
         db.execute('INSERT INTO daily VALUES(?,?)',('everyday:2000-01-01',json.dumps(ids)))
     assert client.get('/api/me').json()['daily_available'] is False
+
+def test_refresh_profile_keeps_edition_reset_and_daily_identity(client):
+    p=client.get('/api/me').json()
+    assert p['daily_timezone']=='America/Indiana/Indianapolis'
+    assert p['daily_reset_at']==core.daily_reset_at(p['day'])
+    run=client.post('/api/runs',json={'mode':'daily'}).json()
+    assert run['daily_reset_at']==p['daily_reset_at']
+    for _ in range(3):
+        new=client.get('/api/me').json()
+        assert new['daily_reset_at']==p['daily_reset_at']
+        assert client.post('/api/runs',json={'mode':'daily'}).json()['id']==run['id']

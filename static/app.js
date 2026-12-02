@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id);
 let run=null, selected=null, destination=null, choice=null, line=null, pvIndex=0, offset=0, busy=false, profile=null;
 const files='abcdefgh', names={k:'king',q:'queen',r:'rook',b:'bishop',n:'knight',p:'pawn'};
 async function api(path,body){
- const opts=body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)};
+ const opts=body===undefined?{cache:'no-store'}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)};
  const res=await fetch('/api'+path,opts); const data=await res.json();
  if(!res.ok) throw Error(typeof data.detail==='string'?data.detail:'Request could not be completed.'); return data;
 }
@@ -133,7 +133,7 @@ async function reveal(data){
 function dailyResults(data){
  if(!data?.finished||!dailyMode(data.mode))return;
  const scores=data.scores||[],grades=data.grades||[],total=data.total||5;
- $('completedEdition').textContent='DAILY EDITION · '+data.day+' UTC';
+ $('completedEdition').textContent='DAILY EDITION · '+data.day+' ET';
  $('completedScore').textContent=String(data.score??scores.reduce((a,b)=>a+b,0));
  $('completedMax').textContent=' / '+(total*100);
  $('completedBest').textContent=(data.best_count??grades.filter(g=>g==='Best move').length)+' / '+total+' best moves';
@@ -152,8 +152,13 @@ async function next(){await reveal(run);}
 async function submit(move){update(await api('/runs/'+run.id+'/submit',{round:run.round,move}));}
 function tick(){if($('game').hidden||!run||!run.fen){$('clock').textContent='';return;}if(!run.result&&(document.body.classList.contains('launching')||run.starts_at&&Date.now()+offset<run.starts_at*1000)){$('clock').textContent='Ready';return;}const remaining=run.deadline?Math.max(0,run.deadline*1000-Date.now()-offset):null;$('clock').textContent=run.result?'Review':remaining===null?'Untimed':(Math.ceil(remaining/1000))+'s';$('clock').classList.toggle('urgent',!run.result&&remaining!==null&&remaining<6000);if(!run.result&&remaining!==null&&remaining<=0){$('submit').disabled=true;if(!busy)act(async()=>update(await api('/runs/'+run.id)));}}
 async function loadProfile(){profile=await api('/me');const engines=profile.engines||[];$('engineLabel').textContent=engines.length===1?engines[0].split(' | ')[0]+' · engine information':'About the chess engine';$('engineVersions').textContent=engines.length?'Position bank: '+engines.join('; '):'No engine-analyzed everyday positions available yet.';$('accountBtn').textContent=profile.username||'Account';$('pool').textContent=profile.pool+' analyzed positions in the library';$('edition').textContent=profile.day||'';$('profileTitle').textContent=profile.username||'Guest player';$('stats').textContent=profile.streak+' day streak · '+profile.stats.rounds+' positions played';$('authForm').hidden=!profile.guest;$('logout').hidden=profile.guest;const frag=document.createDocumentFragment();for(const r of profile.active){const b=document.createElement('button');b.textContent=(dailyMode(r.mode)?'Daily '+r.day:endlessMode(r.mode)?'Unlimited':'Solo practice')+' · '+(r.timed?'Timed':'Untimed');b.addEventListener('click',()=>act(async()=>{await window.BestMoveAppearance.ready();update(await api('/runs/'+r.id));}));frag.append(b);}if(!profile.active.length)frag.append(document.createTextNode('No unfinished challenges.'));$('active').replaceChildren(frag);window.BestMoveClub.profile(profile);}
-async function leaders(){page('leader');const data=await api('/leaderboard');$('leaderDate').textContent=data.day+' UTC · top 100 · completed daily runs only';const frag=document.createDocumentFragment();for(const entry of data.entries){const tr=document.createElement('tr');for(const val of [entry.rank,entry.username,entry.score+' pts',entry.best+' best']){const td=document.createElement('td');td.textContent=val;tr.append(td);}frag.append(tr);}if(!data.entries.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=4;td.textContent='No ranked players yet. Create an account and complete a daily challenge.';tr.append(td);frag.append(tr);}$('leaders').replaceChildren(frag);}
+async function leaders(){page('leader');const data=await api('/leaderboard');$('leaderDate').textContent=data.day+' ET · top 100 · completed daily runs only';const frag=document.createDocumentFragment();for(const entry of data.entries){const tr=document.createElement('tr');for(const val of [entry.rank,entry.username,entry.score+' pts',entry.best+' best']){const td=document.createElement('td');td.textContent=val;tr.append(td);}frag.append(tr);}if(!data.entries.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=4;td.textContent='No ranked players yet. Create an account and complete a daily challenge.';tr.append(td);frag.append(tr);}$('leaders').replaceChildren(frag);}
 async function auth(kind){if(!$('authForm').reportValidity())return;await api('/'+kind,{username:$('username').value,password:$('password').value});$('password').value='';run=null;await loadProfile();}
+$('dailyRefresh').onclick=()=>act(async()=>{
+ const button=$('dailyRefresh');button.disabled=true;button.textContent='Refreshing…';
+ try{await loadProfile();$('dailyRefreshStatus').textContent='Current daily boards and countdown refreshed.';}
+ finally{button.disabled=false;button.textContent='↻ Refresh boards';}
+});
 $('completedInfinite').onclick=()=>act(()=>start('unlimited'));
 $('completedMenu').onclick=()=>act(async()=>{page('home');await loadProfile();});
 $('completedOther').onclick=()=>act(async()=>page('more'));

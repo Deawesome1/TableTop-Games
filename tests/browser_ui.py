@@ -3,16 +3,20 @@ import json, subprocess, sys, tempfile, time, urllib.request, os
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 from datetime import datetime, timezone, timedelta
+from zoneinfo import ZoneInfo
 
 ROOT=Path(__file__).resolve().parents[1]
-EDITION=datetime.now(timezone.utc).date().isoformat()
+ZONE=ZoneInfo('America/Indiana/Indianapolis')
+EDITION=datetime.now(ZONE).date().isoformat()
+def reset_at(day):
+    return (datetime.fromisoformat(day+'T00:00:00').replace(tzinfo=ZONE)+timedelta(days=1)).timestamp()
 FEN='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
 AFTER='rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'
 AFTER_D4='rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq - 0 1'
 def state(result=False):
     move={'uci':'e2e4','san':'e4','points':100,'grade':'Best move','cp':20,'mate':None,'expectation':.51,'pv':[{'uci':'e2e4','san':'e4','fen':AFTER}]}
     other={'uci':'d2d4','san':'d4','points':98,'grade':'Excellent','cp':18,'mate':None,'expectation':.505,'pv':[{'uci':'d2d4','san':'d4','fen':AFTER_D4}]}
-    return {'id':'ui','mode':'daily','timed':True,'total':5,'day':EDITION,'finished':False,'closed':False,'server_now':time.time(),'score':100 if result else 0,'scores':[100] if result else [],'round':1,'fen':FEN,'turn':'White','deadline':time.time()+25,'legal':[] if result else ['e2e3','e2e4','d2d3','d2d4'],'result':{'points':100,'grade':'Best move','move':'e2e4','chosen':move,'rank':1,'moves':[move,other],'source':{'white':'A','black':'B','date':'2025','played':'e4'},'engine':'fixture','social':None} if result else None}
+    return {'id':'ui','mode':'daily','timed':True,'total':5,'day':EDITION,'finished':False,'closed':False,'server_now':time.time(),'daily_reset_at':reset_at(EDITION),'score':100 if result else 0,'scores':[100] if result else [],'round':1,'fen':FEN,'turn':'White','deadline':time.time()+25,'legal':[] if result else ['e2e3','e2e4','d2d3','d2d4'],'result':{'points':100,'grade':'Best move','move':'e2e4','chosen':move,'rank':1,'moves':[move,other],'source':{'white':'A','black':'B','date':'2025','played':'e4'},'engine':'fixture','social':None} if result else None}
 def main():
     with tempfile.TemporaryDirectory() as td:
         env={**os.environ,'BESTMOVE_DB':str(Path(td)/'db.sqlite')}
@@ -39,12 +43,12 @@ def main():
                             now=time.time()
                             finished=completion['finished']
                             if completion['rollover']:
-                                midnight=datetime.fromisoformat(EDITION+'T00:00:00+00:00')+timedelta(days=1)
+                                midnight=datetime.fromtimestamp(reset_at(EDITION),ZONE)
                                 if not completion['refreshed']:
                                     completion['refreshed']=True;now=midnight.timestamp()-1.5
                                 else:
                                     day=midnight.date().isoformat();now=midnight.timestamp()+1;finished=False
-                            data={'username':None,'guest':True,'stats':{'rounds':0,'points':0,'average':0},'active':[],'pool':80,'streak':0,'day':day,'server_now':now,'daily_available':True,'daily_progress':{'finished':True,'scores':[100,80,55,32,100],'grades':['Best move','Okay','Inaccuracy','Mistake','Best move']} if finished else None}
+                            data={'username':None,'guest':True,'stats':{'rounds':0,'points':0,'average':0},'active':[],'pool':80,'streak':0,'day':day,'server_now':now,'daily_reset_at':reset_at(day),'daily_available':True,'daily_progress':{'finished':True,'scores':[100,80,55,32,100],'grades':['Best move','Okay','Inaccuracy','Mistake','Best move']} if finished else None}
                         elif path=='/runs':
                             start_modes.append(r.request.post_data_json['mode'])
                             data=state(); data.pop('fen'); data.pop('round'); data['deadline']=None
@@ -221,6 +225,10 @@ def main():
                     expect(page.locator('#solo')).to_have_css('background-color','rgb(68, 68, 68)')
                     assert not any(char.isdigit() for char in page.locator('#solo').inner_text())
 
+                    page.locator('#dailyRefresh').click()
+                    expect(page.locator('#dailyRefreshStatus')).to_have_text('Current daily boards and countdown refreshed.')
+                    expect(page.locator('#solo')).to_be_disabled()
+                    expect(page.locator('#dailyNext')).to_contain_text('Next five boards in')
                     page.reload()
                     expect(page.locator('#solo')).to_be_disabled()
                     expect(page.locator('#solo')).to_contain_text('Locked')

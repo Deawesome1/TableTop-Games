@@ -37,15 +37,16 @@ window.BestMoveClub=(()=>{
  function openSettings(name='general'){section(name);if(!panel.open)panel.showModal();}
  $('settingsBtn').onclick=()=>openSettings();$('closeSettings').onclick=$('doneSettings').onclick=()=>panel.close();$('settingsGeneral').onclick=()=>section('general');$('settingsAppearance').onclick=()=>section('appearance');$('settingsGameplay').onclick=()=>section('gameplay');
  panel.addEventListener('click',e=>{if(e.target===panel){const r=panel.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)panel.close();}});
- let day=null,serverAt=0,monotonicAt=0,refreshAt=0,available=true,complete=false;
+ let day=null,resetAt=0,serverAt=0,monotonicAt=0,refreshAt=0,available=true,complete=false;
  function serverNow(){return serverAt+performance.now()-monotonicAt;}
  function syncClock(p){
   if(day!==p.day)refreshAt=0;
-  day=p.day;serverAt=Number.isFinite(p.server_now)?p.server_now*1000:Date.now();monotonicAt=performance.now();
+  day=p.day;resetAt=Number(p.daily_reset_at)*1000;serverAt=Number.isFinite(p.server_now)?p.server_now*1000:Date.now();monotonicAt=performance.now();
  }
  function countdown(){
   if(!day)return;
-  const end=Date.parse(day+'T00:00:00Z')+86400000,seconds=Math.max(0,Math.ceil((end-serverNow())/1000));
+  if(!Number.isFinite(resetAt)||resetAt<=0){$('solo').disabled=true;$('dailyNext').textContent='Checking daily schedule…';return;}
+  const seconds=Math.max(0,Math.ceil((resetAt-serverNow())/1000));
   const h=Math.floor(seconds/3600),m=Math.floor(seconds%3600/60),s=seconds%60;
   const remaining=[h,m,s].map(n=>String(n).padStart(2,'0')).join(':');
   const button=$('solo');

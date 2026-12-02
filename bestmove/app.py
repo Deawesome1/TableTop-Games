@@ -72,7 +72,7 @@ def me(request:Request,response:Response):
         assigned=db.execute('SELECT 1 FROM daily WHERE day=?',('everyday:'+edition,)).fetchone()
         used={p for r in db.execute('SELECT positions FROM daily') for p in json.loads(r[0])}
         available=bool(assigned) or len(set(core.pool_ids(db,True,True))-used)>=core.ROUNDS
-        return {**public(u),'server_now':time.time(),'daily_available':available,'engines':engines,'daily_progress':daily_progress,'stats':dict(stats),'active':runs,'pool':len(core.pool_ids(db,True,True))+len(core.pool_ids(db,False,True)), 'streak':core.streak([r[0] for r in db.execute("SELECT day FROM runs WHERE user_id=? AND mode IN ('solo','daily') AND finished IS NOT NULL",(u['id'],))],core.today()), 'day':edition}
+        return {**public(u),'server_now':time.time(),'daily_reset_at':core.daily_reset_at(edition),'daily_timezone':'America/Indiana/Indianapolis','daily_available':available,'engines':engines,'daily_progress':daily_progress,'stats':dict(stats),'active':runs,'pool':len(core.pool_ids(db,True,True))+len(core.pool_ids(db,False,True)), 'streak':core.streak([r[0] for r in db.execute("SELECT day FROM runs WHERE user_id=? AND mode IN ('solo','daily') AND finished IS NOT NULL",(u['id'],))],core.today()), 'day':edition}
 
 class Auth(BaseModel):
     username:str=Field(min_length=3,max_length=24)
@@ -145,7 +145,7 @@ def round_grades(db, ident):
     return grades
 
 def snapshot(db,run,row=None):
-    out={'id':run['id'],'mode':run['mode'],'timed':bool(run['timed']),'total':run['total'],'day':run['day'],'finished':run['finished'] is not None,'server_now':time.time(),'score':db.execute('SELECT COALESCE(SUM(points),0) FROM rounds WHERE run_id=?',(run['id'],)).fetchone()[0], 'scores':[r[0] for r in db.execute('SELECT points FROM rounds WHERE run_id=? AND points IS NOT NULL ORDER BY n',(run['id'],))], 'closed':run['mode'] in ('solo','daily') and run['day']!=core.today()}
+    out={'id':run['id'],'mode':run['mode'],'timed':bool(run['timed']),'total':run['total'],'day':run['day'],'finished':run['finished'] is not None,'server_now':time.time(),'daily_reset_at':core.daily_reset_at(run['day']) if run['mode'] in ('solo','daily') and run['day'] else None,'score':db.execute('SELECT COALESCE(SUM(points),0) FROM rounds WHERE run_id=?',(run['id'],)).fetchone()[0], 'scores':[r[0] for r in db.execute('SELECT points FROM rounds WHERE run_id=? AND points IS NOT NULL ORDER BY n',(run['id'],))], 'closed':run['mode'] in ('solo','daily') and run['day']!=core.today()}
     out['grades']=round_grades(db,run['id'])
     out['best_count']=out['grades'].count('Best move')
     if row is None: return out

@@ -9,7 +9,8 @@ import time
 import json
 from contextlib import contextmanager
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import date, datetime, time as wall_time, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 DB = Path(os.environ.get('BESTMOVE_DB', ROOT / 'runtime' / 'bestmove-v02.db'))
@@ -63,7 +64,17 @@ def tx():
 
 def uid(): return secrets.token_urlsafe(18)
 def digest(token): return hashlib.sha256(token.encode()).hexdigest()
-def today(): return datetime.now(timezone.utc).date().isoformat()
+DAILY_ZONE = ZoneInfo('America/Indiana/Indianapolis')
+
+def today(now=None):
+    """Shared Eastern calendar date, independent of the browser and host timezone."""
+    instant=datetime.fromtimestamp(time.time() if now is None else now, DAILY_ZONE)
+    return instant.date().isoformat()
+
+def daily_reset_at(edition=None):
+    """Unix timestamp of the next local midnight (including DST transitions)."""
+    tomorrow=date.fromisoformat(edition or today())+timedelta(days=1)
+    return datetime.combine(tomorrow,wall_time.min,tzinfo=DAILY_ZONE).timestamp()
 
 def password_hash(password, salt=None):
     salt = salt or secrets.token_bytes(16)
@@ -101,6 +112,25 @@ def daily_ids(db, day, everyday=False):
     ids.sort(key=lambda p:-gaps.get(p,0))
     db.execute('INSERT INTO daily VALUES(?,?)',(day,json.dumps(ids)))
     return ids
+
+def refresh_daily(db, edition=None):
+    """Owner-only replacement before any run exists. Never change the edition clock."""
+    current=today()
+    edition=edition or current
+    if edition not in (current,(date.fromisoformat(current)+timedelta(days=1)).isoformat()):
+        raise ValueError('Only today or tomorrow may be refreshed.')
+    if db.execute("SELECT 1 FROM runs WHERE day=? AND mode IN ('daily','solo') LIMIT 1",(edition,)).fetchone():
+        raise ValueError('This edition already has a run; its five boards cannot be replaced.')
+    key='everyday:'+edition
+    old=db.execute('SELECT positions FROM daily WHERE day=?',(key,)).fetchone()
+    if old:
+        # Retire rather than reuse the discarded boards; a surrounding transaction
+        # rolls this back if the replacement bank has insufficient positions.
+        used={p for r in db.execute('SELECT positions FROM daily') for p in json.loads(r[0])}
+        if len(set(pool_ids(db,True,True))-used)<ROUNDS:
+            raise ValueError('Not enough unused positions to replace this edition.')
+        db.execute('UPDATE daily SET day=? WHERE day=?',('retired:'+edition+':'+uid(),key))
+    return daily_ids(db,edition,True)
 
 def points(best, candidate):
     """Expected-result loss in percentage points; one-point tie tolerance."""

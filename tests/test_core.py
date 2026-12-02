@@ -96,3 +96,29 @@ def test_expected_result_grading_boundaries():
     assert core.move_grade(mate,{'uci':'b','expectation':1.,'mate':3})=='Excellent'
     # Existing competition totals remain unchanged.
     assert core.points(best,{'uci':'b','expectation':.7,'mate':None})==42
+
+def test_eastern_midnight_and_dst():
+    from datetime import datetime
+    def ts(s):return datetime.fromisoformat(s).timestamp()
+    assert core.today(ts('2026-12-02T04:59:59+00:00'))=='2026-12-01'
+    assert core.today(ts('2026-12-02T05:00:00+00:00'))=='2026-12-02'
+    assert core.daily_reset_at('2026-12-01')==ts('2026-12-02T05:00:00+00:00')
+    assert core.daily_reset_at('2026-07-01')==ts('2026-07-02T04:00:00+00:00')
+    assert core.daily_reset_at('2026-03-08')-core.daily_reset_at('2026-03-07')==23*3600
+    assert core.daily_reset_at('2026-11-01')-core.daily_reset_at('2026-10-31')==25*3600
+
+def test_owner_refresh_does_not_change_schedule_or_reuse_boards(db,monkeypatch):
+    monkeypatch.setattr(core,'today',lambda:'2026-12-01')
+    with core.tx() as c:
+        c.execute("UPDATE positions SET source=?", (json.dumps({'pool':'everyday'}),))
+        first=core.daily_ids(c,'2026-12-01',True)
+        deadline=core.daily_reset_at()
+        second=core.refresh_daily(c)
+        assert len(second)==5 and set(first).isdisjoint(second)
+        assert core.daily_ids(c,'2026-12-01',True)==second
+        assert core.daily_reset_at()==deadline
+        c.execute('INSERT INTO users VALUES(?,?,?,?)',('u',None,None,0))
+        c.execute('INSERT INTO runs VALUES(?,?,?,?,?,?,?,NULL)',('r','u','daily',1,'2026-12-01',5,0))
+        with pytest.raises(ValueError,match='already has a run'):
+            core.refresh_daily(c)
+        assert core.daily_ids(c,'2026-12-01',True)==second
