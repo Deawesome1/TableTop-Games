@@ -48,11 +48,10 @@ window.BestMoveClub=(()=>{
   const end=Date.parse(day+'T00:00:00Z')+86400000,seconds=Math.max(0,Math.ceil((end-serverNow())/1000));
   const h=Math.floor(seconds/3600),m=Math.floor(seconds%3600/60),s=seconds%60;
   const remaining=[h,m,s].map(n=>String(n).padStart(2,'0')).join(':');
-  const button=$('solo'),result=$('completedCountdown');
-  const message='Next daily in '+remaining;
+  const button=$('solo');
+  const message='Next five boards in '+remaining;
   if(seconds===0){
    button.disabled=true;button.textContent='Checking next edition…';$('dailyNext').textContent='Checking next daily edition…';
-   result.textContent='Checking next daily edition…';
    // Refresh the server's edition rather than granting another attempt based on a browser clock.
    if((!$('home').hidden||!$('dailyResults').hidden)&&performance.now()>=refreshAt&&window.BestMoveRefresh){
     refreshAt=performance.now()+15000;window.BestMoveRefresh();
@@ -60,18 +59,15 @@ window.BestMoveClub=(()=>{
    return;
   }
   if(complete){
-   button.disabled=true;button.textContent='Locked · '+remaining;
-   $('dailyNext').textContent='Daily complete · '+message;
+   button.disabled=true;button.textContent='Daily complete · Locked';
+   $('dailyNext').textContent=message;
   }else if(!available){
    button.disabled=true;button.textContent='Daily unavailable';
    $('dailyNext').textContent='Waiting for new positions. '+message;
   }else{
    button.disabled=false;$('dailyNext').textContent=message;
   }
-  if(!$('dailyResults').hidden){
-   const sameEdition=$('dailyResults').dataset.edition===day;
-   result.textContent=!sameEdition&&available&&!complete?'A new daily is ready!':(!available&&!complete?'New positions are not ready yet.':message);
-  }
+
  }
  function grade(s){return s>=85?'good':s>=70?'okay':s>=35?'inaccuracy':'blunder';}
  function progress(data){

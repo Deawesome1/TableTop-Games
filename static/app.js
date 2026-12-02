@@ -137,15 +137,6 @@ function dailyResults(data){
  $('completedScore').textContent=String(data.score??scores.reduce((a,b)=>a+b,0));
  $('completedMax').textContent=' / '+(total*100);
  $('completedBest').textContent=(data.best_count??grades.filter(g=>g==='Best move').length)+' / '+total+' best moves';
- const frag=document.createDocumentFragment();
- scores.forEach((score,i)=>{
-  const cell=document.createElement('div');cell.className='completionTile';cell.dataset.grade=gradeClass(grades[i]||grade(score));
-  const label=document.createElement('span');label.textContent='Board '+(i+1);
-  const value=document.createElement('strong');value.textContent=String(score);
-  const quality=document.createElement('small');quality.textContent=grades[i]||grade(score);
-  cell.append(label,value,quality);frag.append(cell);
- });
- $('completedBoards').replaceChildren(frag);$('dailyResults').dataset.edition=data.day;
  window.BestMoveClub.round(data);page('dailyResults');window.BestMoveClub.countdown();
  $('dailyResultsTitle').focus({preventScroll:true});
 }

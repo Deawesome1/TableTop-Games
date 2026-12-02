@@ -92,3 +92,5 @@ Reviews identify actual pieces, squares, attacks, checks, captures and subsequen
 
 ## Daily completion (v0.13)
 The fifth board retains its review, then View results opens a dedicated daily completion screen showing the total competition score out of 500, individual board grades and the best-move count. Three next actions: Infinite mode (existing endless practice), Menu (home), and Other (More directory). The completed daily button is disabled and shows the UTC countdown; the UI refreshes the server edition after rollover, including a position-bank availability check. Existing daily completion rules and scores are unchanged.
+
+Daily completion refinement (v0.13.1): the results panel is a compact score and best-move count with three actions; no individual board breakdown or duplicated timer. The completed daily button is neutral gray in both themes, disabled, and has a separate next-five-boards countdown immediately above it.

@@ -196,8 +196,9 @@ def main():
                     expect(page.locator('#dailyResults')).to_be_visible()
                     expect(page.locator('#completedScore')).to_have_text('367')
                     expect(page.locator('#completedBest')).to_have_text('2 / 5 best moves')
-                    expect(page.locator('#completedBoards .completionTile')).to_have_count(5)
-                    expect(page.locator('#completedCountdown')).to_contain_text('Next daily in')
+                    card=page.locator('.completionCard').bounding_box()
+                    assert card and card['width']<=351 and card['height']<=290, (size,card)
+                    assert page.locator('#completedBoards').count()==0
                     expect(page.locator('.completionActions button')).to_have_count(3)
                     if size['width']==1440:
                         page.locator('#completedOther').click()
@@ -215,6 +216,11 @@ def main():
                     expect(page.locator('#home')).to_be_visible()
                     expect(page.locator('#solo')).to_be_disabled()
                     expect(page.locator('#solo')).to_contain_text('Locked')
+                    expect(page.locator('#dailyNext')).to_contain_text('Next five boards in')
+                    assert page.locator('#dailyNext').bounding_box()['y']+page.locator('#dailyNext').bounding_box()['height']<=page.locator('#solo').bounding_box()['y']
+                    expect(page.locator('#solo')).to_have_css('background-color','rgb(68, 68, 68)')
+                    assert not any(char.isdigit() for char in page.locator('#solo').inner_text())
+
                     page.reload()
                     expect(page.locator('#solo')).to_be_disabled()
                     expect(page.locator('#solo')).to_contain_text('Locked')
