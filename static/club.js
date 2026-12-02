@@ -37,13 +37,56 @@ window.BestMoveClub=(()=>{
  function openSettings(name='general'){section(name);if(!panel.open)panel.showModal();}
  $('settingsBtn').onclick=()=>openSettings();$('closeSettings').onclick=$('doneSettings').onclick=()=>panel.close();$('settingsGeneral').onclick=()=>section('general');$('settingsAppearance').onclick=()=>section('appearance');$('settingsGameplay').onclick=()=>section('gameplay');
  panel.addEventListener('click',e=>{if(e.target===panel){const r=panel.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)panel.close();}});
- let day=null;
- function countdown(){if(!day)return;const end=Date.parse(day+'T00:00:00Z')+86400000,seconds=Math.max(0,Math.ceil((end-Date.now())/1000));if(seconds===0){$('dailyNext').textContent='A new edition is available. Reopen Play to refresh.';return;}const h=Math.floor(seconds/3600),m=Math.floor(seconds%3600/60),s=seconds%60;$('dailyNext').textContent='Next edition in '+[h,m,s].map(n=>String(n).padStart(2,'0')).join(':');}
+ let day=null,serverAt=0,monotonicAt=0,refreshAt=0,available=true,complete=false;
+ function serverNow(){return serverAt+performance.now()-monotonicAt;}
+ function syncClock(p){
+  if(day!==p.day)refreshAt=0;
+  day=p.day;serverAt=Number.isFinite(p.server_now)?p.server_now*1000:Date.now();monotonicAt=performance.now();
+ }
+ function countdown(){
+  if(!day)return;
+  const end=Date.parse(day+'T00:00:00Z')+86400000,seconds=Math.max(0,Math.ceil((end-serverNow())/1000));
+  const h=Math.floor(seconds/3600),m=Math.floor(seconds%3600/60),s=seconds%60;
+  const remaining=[h,m,s].map(n=>String(n).padStart(2,'0')).join(':');
+  const button=$('solo'),result=$('completedCountdown');
+  const message='Next daily in '+remaining;
+  if(seconds===0){
+   button.disabled=true;button.textContent='Checking next edition…';$('dailyNext').textContent='Checking next daily edition…';
+   result.textContent='Checking next daily edition…';
+   // Refresh the server's edition rather than granting another attempt based on a browser clock.
+   if((!$('home').hidden||!$('dailyResults').hidden)&&performance.now()>=refreshAt&&window.BestMoveRefresh){
+    refreshAt=performance.now()+15000;window.BestMoveRefresh();
+   }
+   return;
+  }
+  if(complete){
+   button.disabled=true;button.textContent='Locked · '+remaining;
+   $('dailyNext').textContent='Daily complete · '+message;
+  }else if(!available){
+   button.disabled=true;button.textContent='Daily unavailable';
+   $('dailyNext').textContent='Waiting for new positions. '+message;
+  }else{
+   button.disabled=false;$('dailyNext').textContent=message;
+  }
+  if(!$('dailyResults').hidden){
+   const sameEdition=$('dailyResults').dataset.edition===day;
+   result.textContent=!sameEdition&&available&&!complete?'A new daily is ready!':(!available&&!complete?'New positions are not ready yet.':message);
+  }
+ }
  function grade(s){return s>=85?'good':s>=70?'okay':s>=35?'inaccuracy':'blunder';}
- function progress(data){const scores=data?.scores||[];const bar=$('dailyProgress');bar.replaceChildren();for(let i=0;i<5;i++){const span=document.createElement('span');if(i<scores.length)span.dataset.grade=({'Best move':'best','Excellent':'good','Great':'good','Good':'good','Okay':'okay','Inaccuracy':'inaccuracy','Mistake':'mistake','Blunder':'blunder','Time expired':'blunder'})[data.grades?.[i]]||grade(scores[i]);bar.append(span);}bar.setAttribute('aria-label',scores.length+' of 5 positions played');$('dailyStatus').textContent=data?.finished?'TODAY COMPLETE':scores.length?'IN PROGRESS':"TODAY'S CHALLENGE";$('solo').textContent=data?.finished?'Review today’s results →':data?'Continue today’s challenge →':'Play today’s five →';}
- function profile(p){day=p.day;$('dailyStreak').textContent=p.streak+' DAY STREAK';progress(p.daily_progress);countdown();}
- function round(r){if(r.mode==='daily'){day=r.day;progress(r);countdown();}}
- progress(null);setInterval(countdown,1000);
+ function progress(data){
+  complete=Boolean(data?.finished);
+  const scores=data?.scores||[],bar=$('dailyProgress');bar.replaceChildren();
+  for(let i=0;i<5;i++){const span=document.createElement('span');if(i<scores.length)span.dataset.grade=({'Best move':'best','Excellent':'good','Great':'good','Good':'good','Okay':'okay','Inaccuracy':'inaccuracy','Mistake':'mistake','Blunder':'blunder','Time expired':'blunder'})[data.grades?.[i]]||grade(scores[i]);bar.append(span);}
+  bar.setAttribute('aria-label',scores.length+' of 5 positions played');
+  $('dailyStatus').textContent=complete?'TODAY COMPLETE':scores.length?'IN PROGRESS':"TODAY'S CHALLENGE";
+  $('solo').disabled=complete||!available;
+  $('solo').textContent=complete?'Daily complete':!available?'Daily unavailable':data?'Continue today’s challenge →':'Play today’s five →';
+  document.querySelector('.dailyTicket').classList.toggle('dailyLocked',complete);
+ }
+ function profile(p){syncClock(p);available=p.daily_available!==false;$('dailyStreak').textContent=p.streak+' DAY STREAK';progress(p.daily_progress);countdown();}
+ function round(r){if(r.mode==='daily'&&r.day&&(!day||r.day>=day)){syncClock(r);available=true;progress(r);countdown();}}
+ progress(null);$('solo').disabled=true;setInterval(countdown,1000);
  const marks=new WeakMap(),legalMoves=new WeakMap();
  function clearArrows(board){marks.delete(board);drawArrows(board,legalMoves.get(board)||[]);}
  function drawArrows(board,moves){
@@ -77,5 +120,5 @@ window.BestMoveClub=(()=>{
   board.addEventListener('click',e=>{if(manual.checked&&e.shiftKey){e.stopImmediatePropagation();e.preventDefault();const sq=e.target.closest('[data-square]')?.dataset.square;if(shiftFrom){mark(shiftFrom,sq);shiftFrom=null;}else shiftFrom=sq;}else if(e.detail&&marks.get(board)?.length){clearArrows(board);shiftFrom=null;}},true);
  }
  bindArrows($('board'));bindArrows($('roomBoard'));
- return {openSettings,profile,round,feedback,drawArrows,clearArrows};
+ return {openSettings,profile,round,countdown,feedback,drawArrows,clearArrows};
 })();

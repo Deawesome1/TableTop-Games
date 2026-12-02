@@ -71,3 +71,29 @@ html[data-dark="on"] .moveRow.chosen,html[data-dark="on"] .socialrow.chosen{colo
 #roundScore[data-grade="mistake"]{color:#a74823}html[data-dark="on"] #roundScore[data-grade="mistake"]{color:#ffad86}#roundScore[data-grade="timeout"]{color:var(--muted)}#dailyProgress [data-grade="mistake"]{background:#c16a40}#gradeLoss{font-size:.73rem;margin:0}#movesTab button[aria-pressed="true"]{background:#344a32;color:#fff;border-color:#344a32}html[data-dark="on"] #movesTab button[aria-pressed="true"]{background:#344e64;color:#fff;border-color:#a4c9dd}
 
 .lessonActions{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0;align-items:center}.lessonActions button,#showCoachLessonBtn{min-height:32px;padding:5px 9px;font-size:.82rem}.lessonActions button[aria-pressed="true"]{background:#344a32;color:#fff;border-color:#344a32}html[data-dark="on"] .lessonActions button[aria-pressed="true"]{background:#344e64;color:#fff;border-color:#a4c9dd}#lessonPosition{margin:10px 0 4px}#lessonText{line-height:1.45;min-height:2.8em}#lessonSequence button{min-height:29px;padding:3px 7px}.square.lessonFocus::before{content:"";position:absolute;inset:2px;border:3px solid #247ccd;box-shadow:inset 0 0 0 1px #ecf6ff;z-index:4;pointer-events:none}.reviewTabs button{min-width:0}
+
+/* A daily edition is disabled once completed, with a live, legible countdown. */
+#solo:disabled{opacity:1;background:#e4e6df;color:#4c594c;border-color:#bbc4b6;box-shadow:none;cursor:default;font-variant-numeric:tabular-nums}
+html[data-dark="on"] #solo:disabled{background:#303e33;color:#c9d4c3;border-color:#596c56}
+.dailyTicket.dailyLocked{border-style:dashed}
+#dailyResults{max-width:680px;margin:clamp(22px,7vh,70px) auto;text-align:center}
+.completionCard{background:var(--panel);border:1px solid var(--border);padding:clamp(18px,5vw,42px);box-shadow:0 4px 0 #40513d20}
+#dailyResultsTitle{font-size:clamp(2.6rem,8vw,4.5rem);margin:12px 0 8px}
+#dailyResultsTitle:focus{outline:none}
+.completionLead{color:var(--muted);margin:0 0 20px}
+.completionScore{font:750 clamp(3rem,11vw,5.4rem)/1 Georgia,serif;letter-spacing:-.055em;font-variant-numeric:tabular-nums;color:#344a32}
+#completedMax{font-size:.46em;letter-spacing:-.025em;color:var(--muted)}
+html[data-dark="on"] .completionScore{color:#b6d69b}
+#completedBoards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:22px 0}
+.completionTile{border:1px solid var(--border);border-top:4px solid #b85d52;padding:8px 3px;display:flex;flex-direction:column;gap:4px;align-items:center;min-width:0;font-family:system-ui,sans-serif}
+.completionTile[data-grade="best"]{border-top-color:#d3b36b}
+.completionTile[data-grade="good"]{border-top-color:#91ae75}
+.completionTile[data-grade="okay"]{border-top-color:#bcaa67}
+.completionTile[data-grade="inaccuracy"]{border-top-color:#bf865b}
+.completionTile[data-grade="mistake"]{border-top-color:#c16a40}
+.completionTile span,.completionTile small{font-size:.69rem;overflow-wrap:anywhere;max-width:100%;color:var(--muted)}
+.completionTile strong{font-size:1.4rem}
+.completionCountdown{font:650 .9rem system-ui,sans-serif;color:var(--muted);font-variant-numeric:tabular-nums}
+.completionActions{display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px;margin-top:20px}
+.completionActions button{padding:9px 8px}
+@media(max-width:480px){#dailyResults{margin:18px auto}.completionActions{grid-template-columns:1fr 1fr}.completionActions .primary{grid-column:1/-1}.completionTile span,.completionTile small{font-size:.62rem}}

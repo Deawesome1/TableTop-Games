@@ -89,3 +89,6 @@ BestMove compares the stored top move and chosen move using expected result E = 
 
 ## v0.12 — Position-specific coaching and visual lessons
 Reviews identify actual pieces, squares, attacks, checks, captures and subsequent exchanges from both stored legal continuations. The Show tab follows the same evidence on the board, with independently selectable lines, play/pause, previous/next and move buttons. It restores the prior review position when closed. The engine evaluation difference is stated separately from the tactical observations; geometric attacks are not guarantees of legal captures, and predicted replies are not assumed forced. No additional engine search or external language model is required; stored rankings remain unchanged.
+
+## Daily completion (v0.13)
+The fifth board retains its review, then View results opens a dedicated daily completion screen showing the total competition score out of 500, individual board grades and the best-move count. Three next actions: Infinite mode (existing endless practice), Menu (home), and Other (More directory). The completed daily button is disabled and shows the UTC countdown; the UI refreshes the server edition after rollover, including a position-bank availability check. Existing daily completion rules and scores are unchanged.

@@ -186,3 +186,32 @@ def test_unique_top_move_and_counts(client):
     assert client.get('/api/leaderboard').json()['entries'][0]['best']==1
     report=client.get(f'/api/runs/{ident}/rounds/5/explanation').json()
     assert report['grade']=='Excellent' and 'strong alternative' in report['humanized']
+
+
+def test_completed_daily_remains_closed_until_next_edition(client,monkeypatch):
+    from datetime import date,timedelta
+    today=core.today()
+    client.get('/api/me')
+    ident=client.post('/api/runs',json={'mode':'daily'}).json()['id']
+    for n in range(1,6):
+        client.post(f'/api/runs/{ident}/next',json={})
+        result=client.post(f'/api/runs/{ident}/submit',json={'round':n,'move':'e2e4'}).json()
+    assert result['finished'] and result['score']==500 and result['best_count']==5
+    profile=client.get('/api/me').json()
+    assert profile['daily_progress']['finished'] and len(profile['daily_progress']['grades'])==5
+    assert ident not in [r['id'] for r in profile['active']]
+    assert profile['server_now']>0
+    assert client.post('/api/runs',json={'mode':'daily'}).json()['id']==ident
+    assert client.post(f'/api/runs/{ident}/next',json={}).json()['round']==5
+    monkeypatch.setattr(core,'today',lambda:(date.fromisoformat(today)+timedelta(days=1)).isoformat())
+    profile=client.get('/api/me').json()
+    assert profile['daily_progress'] is None and profile['day']!=today and profile['daily_available']
+    assert client.post('/api/runs',json={'mode':'daily'}).json()['id']!=ident
+    assert client.post(f'/api/runs/{ident}/next',json={}).status_code==409
+
+def test_daily_unavailable_when_no_unused_positions(client):
+    client.get('/api/me')
+    with core.tx() as db:
+        ids=core.pool_ids(db,True,True)
+        db.execute('INSERT INTO daily VALUES(?,?)',('everyday:2000-01-01',json.dumps(ids)))
+    assert client.get('/api/me').json()['daily_available'] is False

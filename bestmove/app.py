@@ -60,13 +60,19 @@ def me(request:Request,response:Response):
         u=core.session(db,request.cookies.get('bm_session'))
         if not u:
             ident=core.uid(); db.execute('INSERT INTO users VALUES(?,?,?,?)',(ident,None,None,time.time())); cookie(response,core.new_session(db,ident)); u=db.execute('SELECT * FROM users WHERE id=?',(ident,)).fetchone()
+        edition=core.today()
+        daily=db.execute("SELECT * FROM runs WHERE user_id=? AND mode='daily' AND day=?",(u['id'],edition)).fetchone()
+        if daily and daily['finished'] is None:
+            daily,_=expire(db,daily,last_round(db,daily))
         stats=db.execute('SELECT COUNT(*) AS rounds,COALESCE(SUM(points),0) AS points,COALESCE(AVG(points),0) AS average FROM rounds JOIN runs ON runs.id=rounds.run_id WHERE runs.user_id=? AND points IS NOT NULL',(u['id'],)).fetchone()
-        runs=[dict(r) for r in db.execute("SELECT id,mode,timed,day,finished FROM runs WHERE user_id=? AND finished IS NULL AND mode IN ('daily','casual','endless') AND (mode!='daily' OR day=?) ORDER BY created DESC LIMIT 10",(u['id'],core.today()))]
-        daily=db.execute("SELECT id,finished FROM runs WHERE user_id=? AND mode='daily' AND day=?",(u['id'],core.today())).fetchone()
+        runs=[dict(r) for r in db.execute("SELECT id,mode,timed,day,finished FROM runs WHERE user_id=? AND finished IS NULL AND mode IN ('daily','casual','endless') AND (mode!='daily' OR day=?) ORDER BY created DESC LIMIT 10",(u['id'],edition))]
         daily_progress=None if not daily else {'finished':daily['finished'] is not None,'scores':[r[0] for r in db.execute('SELECT points FROM rounds WHERE run_id=? AND points IS NOT NULL ORDER BY n',(daily['id'],))]}
         if daily_progress is not None: daily_progress['grades']=round_grades(db,daily['id'])
         engines=sorted({r['engine'] for r in db.execute('SELECT engine,source FROM positions') if json.loads(r['source']).get('pool')=='everyday'})
-        return {**public(u),'engines':engines,'daily_progress':daily_progress,'stats':dict(stats),'active':runs,'pool':len(core.pool_ids(db,True,True))+len(core.pool_ids(db,False,True)), 'streak':core.streak([r[0] for r in db.execute("SELECT day FROM runs WHERE user_id=? AND mode IN ('solo','daily') AND finished IS NOT NULL",(u['id'],))],core.today()), 'day':core.today()}
+        assigned=db.execute('SELECT 1 FROM daily WHERE day=?',('everyday:'+edition,)).fetchone()
+        used={p for r in db.execute('SELECT positions FROM daily') for p in json.loads(r[0])}
+        available=bool(assigned) or len(set(core.pool_ids(db,True,True))-used)>=core.ROUNDS
+        return {**public(u),'server_now':time.time(),'daily_available':available,'engines':engines,'daily_progress':daily_progress,'stats':dict(stats),'active':runs,'pool':len(core.pool_ids(db,True,True))+len(core.pool_ids(db,False,True)), 'streak':core.streak([r[0] for r in db.execute("SELECT day FROM runs WHERE user_id=? AND mode IN ('solo','daily') AND finished IS NOT NULL",(u['id'],))],core.today()), 'day':edition}
 
 class Auth(BaseModel):
     username:str=Field(min_length=3,max_length=24)

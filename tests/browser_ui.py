@@ -1,16 +1,18 @@
 """Desktop and mobile fixed-board interaction smoke test, using real UI and a mocked game response."""
 import json, subprocess, sys, tempfile, time, urllib.request, os
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
+from datetime import datetime, timezone, timedelta
 
 ROOT=Path(__file__).resolve().parents[1]
+EDITION=datetime.now(timezone.utc).date().isoformat()
 FEN='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
 AFTER='rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'
 AFTER_D4='rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq - 0 1'
 def state(result=False):
     move={'uci':'e2e4','san':'e4','points':100,'grade':'Best move','cp':20,'mate':None,'expectation':.51,'pv':[{'uci':'e2e4','san':'e4','fen':AFTER}]}
     other={'uci':'d2d4','san':'d4','points':98,'grade':'Excellent','cp':18,'mate':None,'expectation':.505,'pv':[{'uci':'d2d4','san':'d4','fen':AFTER_D4}]}
-    return {'id':'ui','mode':'daily','timed':True,'total':5,'day':'2026-12-01','finished':False,'closed':False,'server_now':time.time(),'score':100 if result else 0,'scores':[100] if result else [],'round':1,'fen':FEN,'turn':'White','deadline':time.time()+25,'legal':[] if result else ['e2e3','e2e4','d2d3','d2d4'],'result':{'points':100,'grade':'Best move','move':'e2e4','chosen':move,'rank':1,'moves':[move,other],'source':{'white':'A','black':'B','date':'2025','played':'e4'},'engine':'fixture','social':None} if result else None}
+    return {'id':'ui','mode':'daily','timed':True,'total':5,'day':EDITION,'finished':False,'closed':False,'server_now':time.time(),'score':100 if result else 0,'scores':[100] if result else [],'round':1,'fen':FEN,'turn':'White','deadline':time.time()+25,'legal':[] if result else ['e2e3','e2e4','d2d3','d2d4'],'result':{'points':100,'grade':'Best move','move':'e2e4','chosen':move,'rank':1,'moves':[move,other],'source':{'white':'A','black':'B','date':'2025','played':'e4'},'engine':'fixture','social':None} if result else None}
 def main():
     with tempfile.TemporaryDirectory() as td:
         env={**os.environ,'BESTMOVE_DB':str(Path(td)/'db.sqlite')}
@@ -27,16 +29,35 @@ def main():
                     page=browser.new_page(viewport=size,has_touch=size['width']==390)
                     errors=[]
                     next_calls=[]
+                    completion={'finished':False,'rollover':False,'refreshed':False}
+                    start_modes=[]
                     page.on('pageerror',lambda error: errors.append(str(error)))
                     def route(r):
                         path=r.request.url.split('/api')[-1]
-                        if path=='/me': data={'username':None,'guest':True,'stats':{'rounds':0,'points':0,'average':0},'active':[],'pool':80,'streak':0,'day':'2026-12-01'}
+                        if path=='/me':
+                            day=EDITION
+                            now=time.time()
+                            finished=completion['finished']
+                            if completion['rollover']:
+                                midnight=datetime.fromisoformat(EDITION+'T00:00:00+00:00')+timedelta(days=1)
+                                if not completion['refreshed']:
+                                    completion['refreshed']=True;now=midnight.timestamp()-1.5
+                                else:
+                                    day=midnight.date().isoformat();now=midnight.timestamp()+1;finished=False
+                            data={'username':None,'guest':True,'stats':{'rounds':0,'points':0,'average':0},'active':[],'pool':80,'streak':0,'day':day,'server_now':now,'daily_available':True,'daily_progress':{'finished':True,'scores':[100,80,55,32,100],'grades':['Best move','Okay','Inaccuracy','Mistake','Best move']} if finished else None}
                         elif path=='/runs':
+                            start_modes.append(r.request.post_data_json['mode'])
                             data=state(); data.pop('fen'); data.pop('round'); data['deadline']=None
+                            if start_modes[-1]=='unlimited':data.update(mode='endless',total=None,day=None)
                         elif path.endswith('/next'):
                             body=r.request.post_data_json; next_calls.append(body)
-                            data=state(); data['starts_at']=data['server_now']+(2.4 if body.get('intro') else 0); data['deadline']=data['starts_at']+25
-                        elif path.endswith('/submit'): data=state(True)
+                            data=state(); data['round']=5
+                            if start_modes[-1]=='unlimited':data.update(mode='endless',total=None,day=None,round=1)
+                            data['starts_at']=data['server_now']+(2.4 if body.get('intro') else 0); data['deadline']=data['starts_at']+25
+                        elif path.endswith('/submit'):
+                            data=state(True)
+                            data.update(finished=True,round=5,score=367,scores=[100,80,55,32,100],grades=['Best move','Okay','Inaccuracy','Mistake','Best move'],best_count=2)
+                            completion['finished']=True
                         elif path.endswith('/explanation'): data={'score':100,'best':state(True)['result']['chosen']|{'steps':[]},'chosen':state(True)['result']['chosen']|{'steps':[]},'evidence':[],'summary':'Nice work! The move controls the center.','humanized':'The pawn moves to e4 and controls the middle of the board.','lesson':[{'label':'Best move','uci':'e2e4','san':'e4','through':1,'pivot':1,'steps':[{'ply':1,'uci':'e2e4','san':'e4','text':'Your pawn moves from e2 to e4.','focus':['e4','d5']}]}]}
                         else: data=state()
                         r.fulfill(json=data)
@@ -65,7 +86,7 @@ def main():
                         assert page.evaluate("Array.from(document.querySelectorAll('#heroStage .pulledPiece')).every(el=>window.stagedPieces.includes(el))")
                         assert page.locator('body').evaluate("el=>el.classList.contains('launching')")
                         page.locator('#heroStage.heroFlight').wait_for(state='detached')
-                        page.wait_for_function("!document.body.classList.contains('launching')")
+                        expect(page.locator('body.launching')).to_have_count(0)
                         assert next_calls==[{'intro':True}]
                     else:
                         assert not page.locator('#heroStage.heroFlight').count()
@@ -106,11 +127,11 @@ def main():
                     assert page.locator('#roundScore').inner_text()=='Best move'
                     page.locator('#humanizeBtn').click()
                     assert page.locator('#humanizedExplanation').is_visible()
-                    page.wait_for_function("document.querySelector('#humanizedExplanation').textContent.includes('middle of the board')")
+                    expect(page.locator('#humanizedExplanation')).to_contain_text('middle of the board')
                     assert page.locator('#board').is_visible()
                     page.locator('#showCoachLessonBtn').click()
                     assert page.locator('#lessonTab').is_visible()
-                    page.wait_for_function("document.querySelector('#lessonText').textContent.includes('Your pawn moves')")
+                    expect(page.locator('#lessonText')).to_contain_text('Your pawn moves')
                     assert page.locator('#board [data-square=e4].lessonFocus img[data-piece=P]').count()==1
                     assert page.locator('#board [data-square=d5].lessonFocus').count()==1
                     page.locator('#lessonPrev').click()
@@ -170,6 +191,39 @@ def main():
                         rect=page.locator('#'+id).bounding_box()
                         assert rect and rect['y']>=0 and rect['y']+rect['height']<=size['height']+1, (size,id,rect)
                     assert page.evaluate('document.documentElement.scrollHeight <= innerHeight + 1')
+                    expect(page.locator('#next')).to_have_text('View results →')
+                    page.locator('#next').click()
+                    expect(page.locator('#dailyResults')).to_be_visible()
+                    expect(page.locator('#completedScore')).to_have_text('367')
+                    expect(page.locator('#completedBest')).to_have_text('2 / 5 best moves')
+                    expect(page.locator('#completedBoards .completionTile')).to_have_count(5)
+                    expect(page.locator('#completedCountdown')).to_contain_text('Next daily in')
+                    expect(page.locator('.completionActions button')).to_have_count(3)
+                    if size['width']==1440:
+                        page.locator('#completedOther').click()
+                        expect(page.locator('#more')).to_be_visible()
+                        page.locator('#homeBtn').click()
+                    elif size['width']==844:
+                        page.locator('#completedInfinite').click()
+                        expect(page.locator('#roundLabel')).to_contain_text('UNLIMITED')
+                        expect(page.locator('#game')).to_be_visible()
+                        expect(page.locator('body.launching')).to_have_count(0)
+                        page.locator('#homeBtn').click()
+                        assert start_modes[-1]=='unlimited'
+                    else:
+                        page.locator('#completedMenu').click()
+                    expect(page.locator('#home')).to_be_visible()
+                    expect(page.locator('#solo')).to_be_disabled()
+                    expect(page.locator('#solo')).to_contain_text('Locked')
+                    page.reload()
+                    expect(page.locator('#solo')).to_be_disabled()
+                    expect(page.locator('#solo')).to_contain_text('Locked')
+                    if size['width']==1440:
+                        completion['rollover']=True
+                        page.locator('#homeBtn').click()
+                        expect(page.locator('#solo')).to_be_enabled(timeout=20000)
+                        expect(page.locator('#solo')).to_contain_text('Play today')
+                    assert not errors, errors
                     print('UI passed',size)
                     page.close()
                 browser.close()

@@ -9,7 +9,7 @@ async function api(path,body){
 }
 function notice(text=''){ $('notice').textContent=text; }
 async function act(fn){if(busy)return; busy=true;notice();try{await fn();}catch(e){notice(e.message);}finally{busy=false;}}
-function page(name){if(name!=='game'){endLesson(false);resetReplay();}if(name!=='rooms')window.BestMoveRooms?.stop();document.body.classList.toggle('inGame',name==='game');document.body.classList.toggle('atHome',name==='home');if($('appearancePanel').open)$('appearancePanel').close();if(name!=='game')stopAnalysis();for(const x of ['home','game','leader','account','rooms','more']) $(x).hidden=x!==name;notice();}
+function page(name){if(name!=='game'){endLesson(false);resetReplay();}if(name!=='rooms')window.BestMoveRooms?.stop();document.body.classList.toggle('inGame',name==='game');document.body.classList.toggle('atHome',name==='home');if($('appearancePanel').open)$('appearancePanel').close();if(name!=='game')stopAnalysis();for(const x of ['home','game','leader','account','rooms','more','dailyResults']) $(x).hidden=x!==name;notice();}
 function timed(){return $('timedPractice').checked;}
 const dailyMode=m=>m==='daily'||m==='solo';
 const endlessMode=m=>m==='endless'||m==='unlimited';
@@ -111,7 +111,7 @@ function update(data){
  $('total').textContent=run.scores.length?(run.best_count??run.grades?.filter(g=>g==='Best move').length??0)+' best · '+run.scores.length+' played':'';$('turn').textContent=run.finished?'Challenge complete':run.closed?'Edition closed':run.fen?run.turn+' to move':'Ready?';
  $('ready').hidden=!!run.fen||run.closed;$('playing').hidden=!run.fen;$('instructions').hidden=!!run.result;$('result').hidden=!run.result;$('submit').hidden=!!run.result||run.closed;$('resetMove').hidden=!!run.result;
  $('sharePanel').hidden=!(run.finished&&dailyMode(run.mode)); $('next').disabled=run.closed&&!run.finished; $('social').hidden=!run.result?.social; if(run.fen&&!run.result)renderBoard();
- if(run.result){const r=run.result,best=r.moves[0];window.BestMoveClub.feedback(r.grade||grade(r.points));$('roundScore').textContent=r.grade||(r.chosen?(r.rank===1?'Best move':grade(r.points)):'Time expired');$('roundScore').dataset.grade=gradeClass(r.grade);$('resultText').textContent=r.chosen?'You: '+r.chosen.san+' · Best: '+best.san:'Best: '+best.san;$('gradeLoss').textContent=r.expected_loss==null?'':'Expected result lost: '+Number(r.expected_loss).toFixed(1)+' percentage points';$('source').textContent=r.source.white+' vs '+r.source.black+' · '+r.source.date+' · Played: '+r.source.played+' · '+r.engine; if(r.source.url&&r.source.url.startsWith('https://lichess.org/training/')){const a=document.createElement('a');a.href=r.source.url;a.textContent=' · Source puzzle';a.target='_blank';a.rel='noopener noreferrer';$('source').append(a);}$('next').textContent=run.finished?(dailyMode(run.mode)?'View rankings →':'Play again →'):'Next position →';showLine(r.chosen||null);renderSocial(false);loadExplanation();}
+ if(run.result){const r=run.result,best=r.moves[0];window.BestMoveClub.feedback(r.grade||grade(r.points));$('roundScore').textContent=r.grade||(r.chosen?(r.rank===1?'Best move':grade(r.points)):'Time expired');$('roundScore').dataset.grade=gradeClass(r.grade);$('resultText').textContent=r.chosen?'You: '+r.chosen.san+' · Best: '+best.san:'Best: '+best.san;$('gradeLoss').textContent=r.expected_loss==null?'':'Expected result lost: '+Number(r.expected_loss).toFixed(1)+' percentage points';$('source').textContent=r.source.white+' vs '+r.source.black+' · '+r.source.date+' · Played: '+r.source.played+' · '+r.engine; if(r.source.url&&r.source.url.startsWith('https://lichess.org/training/')){const a=document.createElement('a');a.href=r.source.url;a.textContent=' · Source puzzle';a.target='_blank';a.rel='noopener noreferrer';$('source').append(a);}$('next').textContent=run.finished?(dailyMode(run.mode)?'View results →':'Play again →'):'Next position →';showLine(r.chosen||null);renderSocial(false);loadExplanation();}
  tick();
 }
 async function reveal(data){
@@ -130,9 +130,30 @@ async function reveal(data){
   if(until>0)await new Promise(resolve=>setTimeout(resolve,until));
  }finally{scene.cleanup();document.body.classList.remove('launching');$('launchStatus').textContent='Position ready.';tick();}
 }
+function dailyResults(data){
+ if(!data?.finished||!dailyMode(data.mode))return;
+ const scores=data.scores||[],grades=data.grades||[],total=data.total||5;
+ $('completedEdition').textContent='DAILY EDITION · '+data.day+' UTC';
+ $('completedScore').textContent=String(data.score??scores.reduce((a,b)=>a+b,0));
+ $('completedMax').textContent=' / '+(total*100);
+ $('completedBest').textContent=(data.best_count??grades.filter(g=>g==='Best move').length)+' / '+total+' best moves';
+ const frag=document.createDocumentFragment();
+ scores.forEach((score,i)=>{
+  const cell=document.createElement('div');cell.className='completionTile';cell.dataset.grade=gradeClass(grades[i]||grade(score));
+  const label=document.createElement('span');label.textContent='Board '+(i+1);
+  const value=document.createElement('strong');value.textContent=String(score);
+  const quality=document.createElement('small');quality.textContent=grades[i]||grade(score);
+  cell.append(label,value,quality);frag.append(cell);
+ });
+ $('completedBoards').replaceChildren(frag);$('dailyResults').dataset.edition=data.day;
+ window.BestMoveClub.round(data);page('dailyResults');window.BestMoveClub.countdown();
+ $('dailyResultsTitle').focus({preventScroll:true});
+}
 async function start(mode,clock=timed()){
+ if(dailyMode(mode)&&$('solo').disabled&&!$('home').hidden)return;
  await window.BestMoveAppearance.ready();
  const data=await api('/runs',{mode,timed:dailyMode(mode)||clock});
+ if(data.finished&&dailyMode(data.mode)){run=data;dailyResults(data);return;}
  if(data.fen||data.finished){update(data);return;}
  await reveal(data);
 }
@@ -142,7 +163,10 @@ function tick(){if($('game').hidden||!run||!run.fen){$('clock').textContent='';r
 async function loadProfile(){profile=await api('/me');const engines=profile.engines||[];$('engineLabel').textContent=engines.length===1?engines[0].split(' | ')[0]+' · engine information':'About the chess engine';$('engineVersions').textContent=engines.length?'Position bank: '+engines.join('; '):'No engine-analyzed everyday positions available yet.';$('accountBtn').textContent=profile.username||'Account';$('pool').textContent=profile.pool+' analyzed positions in the library';$('edition').textContent=profile.day||'';$('profileTitle').textContent=profile.username||'Guest player';$('stats').textContent=profile.streak+' day streak · '+profile.stats.rounds+' positions played';$('authForm').hidden=!profile.guest;$('logout').hidden=profile.guest;const frag=document.createDocumentFragment();for(const r of profile.active){const b=document.createElement('button');b.textContent=(dailyMode(r.mode)?'Daily '+r.day:endlessMode(r.mode)?'Unlimited':'Solo practice')+' · '+(r.timed?'Timed':'Untimed');b.addEventListener('click',()=>act(async()=>{await window.BestMoveAppearance.ready();update(await api('/runs/'+r.id));}));frag.append(b);}if(!profile.active.length)frag.append(document.createTextNode('No unfinished challenges.'));$('active').replaceChildren(frag);window.BestMoveClub.profile(profile);}
 async function leaders(){page('leader');const data=await api('/leaderboard');$('leaderDate').textContent=data.day+' UTC · top 100 · completed daily runs only';const frag=document.createDocumentFragment();for(const entry of data.entries){const tr=document.createElement('tr');for(const val of [entry.rank,entry.username,entry.score+' pts',entry.best+' best']){const td=document.createElement('td');td.textContent=val;tr.append(td);}frag.append(tr);}if(!data.entries.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=4;td.textContent='No ranked players yet. Create an account and complete a daily challenge.';tr.append(td);frag.append(tr);}$('leaders').replaceChildren(frag);}
 async function auth(kind){if(!$('authForm').reportValidity())return;await api('/'+kind,{username:$('username').value,password:$('password').value});$('password').value='';run=null;await loadProfile();}
-$('moreBtn').onclick=()=>act(async()=>page('more'));$('homeBtn').onclick=()=>act(async()=>{page('home');await loadProfile();});$('leaderBtn').onclick=()=>act(leaders);$('accountBtn').onclick=()=>act(async()=>{page('account');await loadProfile();});$('solo').onclick=()=>act(()=>start('solo'));$('practice').onclick=()=>act(()=>start('practice'));$('unlimited').onclick=()=>act(()=>start('unlimited'));$('untimed').onclick=()=>act(()=>start('practice',false));$('begin').onclick=()=>act(next);$('next').onclick=()=>act(()=>run.finished?(dailyMode(run.mode)?leaders():start(endlessMode(run.mode)?'unlimited':'practice')):next());$('submit').onclick=()=>act(()=>submit(choice));$('resetMove').onclick=()=>{clear();renderBoard();};$('promote').onchange=()=>{choice=selected+destination+$('promote').value;$('selection').textContent='Selected: '+choice;renderBoard();};$('prevPV').onclick=()=>{stopReplay();if(pvIndex){pvIndex--;renderBoard();renderPV();}};$('nextPV').onclick=()=>{stopReplay();if(line&&pvIndex<line.pv.length){pvIndex++;renderBoard();renderPV();}};$('authForm').onsubmit=e=>{e.preventDefault();act(()=>auth('login'));};$('register').onclick=()=>act(()=>auth('register'));$('logout').onclick=()=>act(async()=>{await api('/logout',{});run=null;await loadProfile();});setInterval(tick,250);
+$('completedInfinite').onclick=()=>act(()=>start('unlimited'));
+$('completedMenu').onclick=()=>act(async()=>{page('home');await loadProfile();});
+$('completedOther').onclick=()=>act(async()=>page('more'));
+$('moreBtn').onclick=()=>act(async()=>page('more'));$('homeBtn').onclick=()=>act(async()=>{page('home');await loadProfile();});$('leaderBtn').onclick=()=>act(leaders);$('accountBtn').onclick=()=>act(async()=>{page('account');await loadProfile();});$('solo').onclick=()=>act(()=>start('solo'));$('practice').onclick=()=>act(()=>start('practice'));$('unlimited').onclick=()=>act(()=>start('unlimited'));$('untimed').onclick=()=>act(()=>start('practice',false));$('begin').onclick=()=>act(next);$('next').onclick=()=>act(()=>run.finished?(dailyMode(run.mode)?dailyResults(run):start(endlessMode(run.mode)?'unlimited':'practice')):next());$('submit').onclick=()=>act(()=>submit(choice));$('resetMove').onclick=()=>{clear();renderBoard();};$('promote').onchange=()=>{choice=selected+destination+$('promote').value;$('selection').textContent='Selected: '+choice;renderBoard();};$('prevPV').onclick=()=>{stopReplay();if(pvIndex){pvIndex--;renderBoard();renderPV();}};$('nextPV').onclick=()=>{stopReplay();if(line&&pvIndex<line.pv.length){pvIndex++;renderBoard();renderPV();}};$('authForm').onsubmit=e=>{e.preventDefault();act(()=>auth('login'));};$('register').onclick=()=>act(()=>auth('register'));$('logout').onclick=()=>act(async()=>{await api('/logout',{});run=null;await loadProfile();});setInterval(tick,250);
 
 function renderSocial(expanded){
  const r=run.result,s=r.social;if(!s)return;
