@@ -13,9 +13,10 @@ def reset_at(day):
 FEN='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
 AFTER='rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'
 AFTER_D4='rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq - 0 1'
+AFTER_D4_D5='rnbqkbnr/ppp1pppp/8/3p4/3P4/8/PPP1PPPP/RNBQKBNR w KQkq - 0 2'
 def state(result=False):
     move={'uci':'e2e4','san':'e4','points':100,'grade':'Best move','cp':20,'mate':None,'expectation':.51,'pv':[{'uci':'e2e4','san':'e4','fen':AFTER}]}
-    other={'uci':'d2d4','san':'d4','points':98,'grade':'Excellent','cp':18,'mate':None,'expectation':.505,'pv':[{'uci':'d2d4','san':'d4','fen':AFTER_D4}]}
+    other={'uci':'d2d4','san':'d4','points':98,'grade':'Excellent','cp':-180,'mate':None,'expectation':.505,'pv':[{'uci':'d2d4','san':'d4','fen':AFTER_D4},{'uci':'d7d5','san':'d5','fen':AFTER_D4_D5}]}
     return {'id':'ui','mode':'daily','timed':True,'total':5,'day':EDITION,'finished':False,'closed':False,'server_now':time.time(),'daily_reset_at':reset_at(EDITION),'score':100 if result else 0,'scores':[100] if result else [],'round':1,'fen':FEN,'turn':'White','deadline':time.time()+25,'legal':[] if result else ['e2e3','e2e4','d2d3','d2d4'],'result':{'points':100,'grade':'Best move','move':'e2e4','chosen':move,'rank':1,'moves':[move,other],'source':{'white':'A','black':'B','date':'2025','played':'e4'},'engine':'fixture','social':None} if result else None}
 def main():
     with tempfile.TemporaryDirectory() as td:
@@ -67,6 +68,11 @@ def main():
                         elif path.endswith('/explanation'): data={'score':100,'best':state(True)['result']['chosen']|{'steps':[]},'chosen':state(True)['result']['chosen']|{'steps':[]},'evidence':[],'summary':'Nice work! The move controls the center.','humanized':'The pawn moves to e4 and controls the middle of the board.','lesson':[{'label':'Best move','uci':'e2e4','san':'e4','through':1,'pivot':1,'steps':[{'ply':1,'uci':'e2e4','san':'e4','text':'Your pawn moves from e2 to e4.','focus':['e4','d5']}]}]}
                         else: data=state()
                         r.fulfill(json=data)
+                    engine_requests=[]
+                    def engine_route(r):
+                        engine_requests.append(r.request.url)
+                        r.fulfill(content_type='application/javascript',body="onmessage=e=>{if(e.data==='uci')postMessage('uciok');else if(e.data==='isready')postMessage('readyok');else if(e.data.startsWith('go ')){postMessage('info depth 12 score cp 275');postMessage('bestmove e2e4');}};")
+                    page.route('**/static/engine/stockfish-19-lite-single.js',engine_route)
                     page.route('**/api/**',route)
                     page.goto('http://127.0.0.1:8769')
                     page.locator('#settingsBtn').click()
@@ -103,6 +109,8 @@ def main():
                     pawn.wait_for(state='visible')
                     original=pawn.bounding_box()
                     original_board=page.locator('#board').bounding_box()
+                    expect(page.locator('#evalRail')).to_be_hidden()
+                    assert not engine_requests
                     page.evaluate("window.originalPawn=document.querySelector('#board [data-square=e2] img')")
                     page.locator('#board [data-square="e2"]').click()
                     assert page.evaluate("window.originalPawn===document.querySelector('#board [data-square=e2] img')")
@@ -131,6 +139,11 @@ def main():
                     page.locator('#submit').click()
                     page.locator('#roundScore').wait_for()
                     assert page.locator('#roundScore').inner_text()=='Best move'
+                    expect(page.locator('#evalRail')).to_be_visible()
+                    expect(page.locator('#evalNumber')).to_have_text('+0.2')
+                    rail=page.locator('#evalRail').bounding_box()
+                    assert rail['x']+rail['width']<=original_board['x'] and abs(rail['height']-original_board['height'])<1
+                    assert page.locator('#board').bounding_box()==original_board
                     page.locator('#humanizeBtn').click()
                     assert page.locator('#humanizedExplanation').is_visible()
                     expect(page.locator('#humanizedExplanation')).to_contain_text('middle of the board')
@@ -152,6 +165,12 @@ def main():
                     page.locator('#tabMoves').click()
                     page.locator('#moveList .moveRow').nth(1).click()
                     assert page.locator('#board [data-square=d4] img[data-piece=P]').count()==1
+                    expect(page.locator('#evalNumber')).to_have_text('−1.8')
+                    page.locator('#nextPV').click()
+                    expect(page.locator('#evalNumber')).to_have_text('+2.8')
+                    expect(page.locator('#evalRail')).to_have_attribute('aria-label','Stockfish: White advantage 2.75 · Browser Stockfish · depth 12')
+                    page.locator('#prevPV').click()
+                    expect(page.locator('#evalNumber')).to_have_text('−1.8')
                     for button in ('showChosenLine','showBestLine'):
                         page.locator('#'+button).click()
                         assert page.locator('#'+button).get_attribute('aria-pressed')=='true'
@@ -188,6 +207,7 @@ def main():
                     assert page.locator('#generalSettings').is_visible()
                     page.locator('#darkSetting').check()
                     assert page.locator('html').get_attribute('data-dark')=='on'
+                    expect(page.locator('#moveList .moveRow.active')).to_have_css('background-color','rgb(54, 75, 59)')
                     page.locator('#settingsGameplay').click()
                     assert page.locator('#arrowSetting').is_visible()
                     page.locator('#doneSettings').click()
@@ -232,6 +252,7 @@ def main():
                     expect(page.locator('#game')).to_be_visible()
                     expect(page.locator('body.launching')).to_have_count(0)
                     assert start_modes[-1]=='refresh'
+                    expect(page.locator('#evalRail')).to_be_hidden()
                     page.locator('#homeBtn').click()
                     expect(page.locator('#home')).to_be_visible()
                     expect(page.locator('#solo')).to_be_disabled()

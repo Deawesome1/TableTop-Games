@@ -102,8 +102,8 @@ window.BestMoveClub=(()=>{
    const tipX=X-.09*ux,tipY=Y-.09*uy,baseX=tipX-.26*ux,baseY=tipY-.26*uy;
    const path=document.createElementNS(ns,'polyline');path.setAttribute('data-arrow',key);path.setAttribute('data-shape',knight?'knight':'straight');
    path.setAttribute('points',[[x+.12*sx,y+.12*sy],...(bend?[bend]:[]),[baseX,baseY]].map(p=>p.join(',')).join(' '));
-   for(const [k,v] of Object.entries({fill:'none',stroke:'#c99335','stroke-width':.15,'stroke-linecap':'round','stroke-linejoin':'round'}))path.setAttribute(k,v);svg.append(path);
-   const head=document.createElementNS(ns,'polygon');head.setAttribute('points',[[tipX,tipY],[baseX-.15*uy,baseY+.15*ux],[baseX+.15*uy,baseY-.15*ux]].map(p=>p.join(',')).join(' '));head.setAttribute('fill','#c99335');svg.append(head);
+   for(const [k,v] of Object.entries({fill:'none',stroke:'#476b49','stroke-width':.15,'stroke-linecap':'round','stroke-linejoin':'round'}))path.setAttribute(k,v);svg.append(path);
+   const head=document.createElementNS(ns,'polygon');head.setAttribute('points',[[tipX,tipY],[baseX-.15*uy,baseY+.15*ux],[baseX+.15*uy,baseY-.15*ux]].map(p=>p.join(',')).join(' '));head.setAttribute('fill','#476b49');svg.append(head);
   }board.append(svg);
  }
  function bindArrows(board){

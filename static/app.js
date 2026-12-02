@@ -9,7 +9,7 @@ async function api(path,body){
 }
 function notice(text=''){ $('notice').textContent=text; }
 async function act(fn){if(busy)return; busy=true;notice();try{await fn();}catch(e){notice(e.message);}finally{busy=false;}}
-function page(name){if(name!=='game'){endLesson(false);resetReplay();$('launchStatus').textContent='';}if(name!=='rooms')window.BestMoveRooms?.stop();document.body.classList.toggle('inGame',name==='game');document.body.classList.toggle('atHome',name==='home');if($('appearancePanel').open)$('appearancePanel').close();if(name!=='game')stopAnalysis();for(const x of ['home','game','leader','account','rooms','more','dailyResults']) $(x).hidden=x!==name;notice();}
+function page(name){if(name!=='game'){stopEval(true);endLesson(false);resetReplay();$('launchStatus').textContent='';}if(name!=='rooms')window.BestMoveRooms?.stop();document.body.classList.toggle('inGame',name==='game');document.body.classList.toggle('atHome',name==='home');if($('appearancePanel').open)$('appearancePanel').close();if(name!=='game')stopAnalysis();for(const x of ['home','game','leader','account','rooms','more','dailyResults']) $(x).hidden=x!==name;notice();}
 function timed(){return $('timedPractice').checked;}
 const dailyMode=m=>m==='daily'||m==='solo';
 const setMode=m=>dailyMode(m)||m==='refresh';
@@ -55,6 +55,7 @@ function renderBoard(){
   el.classList.toggle('target',sq===destination||!!highlight&&highlight.slice(2,4)===sq);el.classList.toggle('legal',targets.has(sq));
  }
  window.BestMoveClub.drawArrows($('board'),!run.result&&selected&&!choice?legal.filter(m=>m.slice(0,2)===selected):[]);
+ updateEval(fen);
 }
 function clear(){selected=null;destination=null;choice=null;$('promotion').hidden=true;$('submit').disabled=true;$('selection').textContent='';}
 function pick(sq){
@@ -66,6 +67,86 @@ function pick(sq){
  else if(run.legal.some(m=>m.slice(0,2)===sq)){clear();selected=sq;$('selection').textContent='Choose a destination for '+sq;}
  else{clear();}
  renderBoard();
+}
+// The bar is white-centric, but follows the board's orientation.
+// Stored root-move scores are mover-centric; browser UCI scores are side-to-move-centric.
+let evalWorker=null,evalDelay=null,evalTimeout=null,evalKey=null,evalGeneration=0,evalCache=new Map();
+function stopEval(hide=false){
+ evalGeneration++;clearTimeout(evalDelay);clearTimeout(evalTimeout);
+ if(evalWorker){evalWorker.terminate();evalWorker=null;}
+ evalKey=null;
+ if(hide){$('evalRail').hidden=true;evalCache.clear();}
+}
+function whiteScore(cp,mate,white){
+ if(Number.isFinite(mate))return {mate:mate*(white?1:-1),mateWinner:mate===0?!white:(mate>0)===white};
+ if(Number.isFinite(cp))return {cp:cp*(white?1:-1)};
+ return null;
+}
+function displayEval(score,source){
+ const rail=$('evalRail'),rect=$('evalWhite'),label=$('evalNumber');
+ rail.hidden=false;
+ const whiteBottom=run.turn==='White';
+ let fraction=.5,text='—',description=source;
+ if(score){
+  if('mate' in score){
+   fraction=score.mateWinner?1:0;text=(score.mateWinner?'+':'−')+'M'+Math.abs(score.mate);
+   description=(score.mateWinner?'White':'Black')+' has mate'+(score.mate===0?'':' in '+Math.abs(score.mate))+' · '+source;
+  }else{
+   fraction=Math.max(.02,Math.min(.98,.5+.5*Math.tanh(score.cp/400)));
+   text=(score.cp<0?'−':score.cp>0?'+':'')+(Math.abs(score.cp)/100).toFixed(1);
+   description=(score.cp===0?'Equal evaluation':(score.cp>0?'White':'Black')+' advantage '+(Math.abs(score.cp)/100).toFixed(2))+' · '+source;
+  }
+ }
+ rect.setAttribute('height',String(fraction*100));rect.setAttribute('y',String(whiteBottom?(1-fraction)*100:0));
+ rail.classList.toggle('evalUnknown',!score);
+ label.textContent=text;rail.title=description;rail.setAttribute('aria-label','Stockfish: '+description);
+}
+function updateEval(fen){
+ if(!run?.result||$('game').hidden){if(!$('evalRail').hidden||evalKey)stopEval(true);return;}
+ const key=run.id+':'+run.round+':'+fen;
+ if(key===evalKey)return;
+ stopEval();evalKey=key;
+ const cached=evalCache.get(key);
+ if(cached){displayEval(cached.score,cached.source);return;}
+ const stored=pvIndex===0?run.result.moves[0]:pvIndex===1?line:null;
+ if(stored){
+  const score=whiteScore(stored.cp,stored.mate,run.turn==='White');
+  if(score){displayEval(score,pvIndex===0?'Stored Stockfish · original position':'Stored Stockfish · move evaluation');return;}
+ }
+ displayEval(null,'Evaluating this position…');
+ const gen=evalGeneration;
+ evalDelay=setTimeout(()=>{
+  if(gen!==evalGeneration||!run?.result||$('game').hidden)return;
+  const unavailable=()=>{
+   if(gen!==evalGeneration)return;
+   if(evalWorker){evalWorker.terminate();evalWorker=null;}
+   clearTimeout(evalTimeout);displayEval(null,'No evaluation available for this position (browser Stockfish unavailable or timed out).');
+  };
+  try{evalWorker=new Worker('/static/engine/stockfish-19-lite-single.js');}catch{unavailable();return;}
+  const current=evalWorker,white=fen.split(' ')[1]==='w';
+  let latest=null;
+  evalTimeout=setTimeout(unavailable,12000);
+  current.onerror=unavailable;
+  current.onmessage=e=>{
+   if(gen!==evalGeneration||evalWorker!==current)return;
+   for(const raw of String(e.data).split('\n')){
+    const msg=raw.trim();
+    if(msg==='uciok')current.postMessage('isready');
+    else if(msg==='readyok'){current.postMessage('position fen '+fen);current.postMessage('go depth 12');}
+    else if(msg.startsWith('info ')&&!/\b(?:lowerbound|upperbound)\b/.test(msg)){
+     const m=msg.match(/\bscore (cp|mate) (-?\d+)/),d=msg.match(/\bdepth (\d+)/);
+     if(!m||!d)continue;
+     const n=Number(m[2]),score=whiteScore(m[1]==='cp'?n:null,m[1]==='mate'?n:null,white);
+     if(score){latest={score,source:'Browser Stockfish · depth '+d[1]};displayEval(latest.score,latest.source);}
+    }else if(msg.startsWith('bestmove ')){
+     clearTimeout(evalTimeout);current.terminate();evalWorker=null;
+     if(latest){if(evalCache.size>=64)evalCache.delete(evalCache.keys().next().value);evalCache.set(key,latest);}
+     else displayEval(null,'No evaluation returned for this position.');
+    }
+   }
+  };
+  current.postMessage('uci');
+ },180);
 }
 function evaluation(m){return m.mate!==null?(m.mate>0?'M'+m.mate:'−M'+Math.abs(m.mate)):(m.cp>=0?'+':'')+(m.cp/100).toFixed(2);}
 let reviewToggle=null, reviewBefore=null, replayTimer=null, replayFrame=null;
@@ -106,7 +187,7 @@ function renderPV(){ $('pvLabel').textContent=pvIndex?pvIndex+'/'+line.pv.length
 function renderMoves(){const frag=document.createDocumentFragment();run.result.moves.forEach((m,i)=>{const el=document.createElement('button');el.className='moveRow'+(m.uci===run.result.move?' chosen':'')+(line&&line.uci===m.uci?' active':'');for(const s of [m.san,m.grade||'Unrated']){const span=document.createElement('span');span.textContent=s;el.append(span);}if(m.expected_loss!=null)el.title='Expected result lost: '+Number(m.expected_loss).toFixed(1)+' percentage points';el.addEventListener('click',()=>showLine(m));frag.append(el);});$('moveList').replaceChildren(frag);}
 function update(data){
  if(typeof drag!=='undefined'&&drag){drag.ghost?.remove();drag.img.classList.remove('dragOrigin');drag=null;}
- resetReplay();stopAnalysis();resetExplanation();$('analysisOutput').textContent='';$('shareStatus').textContent='';
+ stopEval(true);resetReplay();stopAnalysis();resetExplanation();$('analysisOutput').textContent='';$('shareStatus').textContent='';
  window.BestMoveClub.clearArrows($('board'));run=data;window.BestMoveClub.round(data);offset=data.server_now*1000-Date.now();clear();line=null;pvIndex=0;page('game');
  $('roundLabel').textContent=(dailyMode(run.mode)?'DAILY EDITION':run.mode==='refresh'?'FRESH FIVE · UNRANKED':endlessMode(run.mode)?'UNLIMITED':'SOLO PRACTICE')+(run.round?' · '+run.round+(run.total?' / '+run.total:''):'');
  $('total').textContent=run.scores.length?(run.best_count??run.grades?.filter(g=>g==='Best move').length??0)+' best · '+run.scores.length+' played':'';$('turn').textContent=run.finished?'Challenge complete':run.closed?'Edition closed':run.fen?run.turn+' to move':'Ready?';
