@@ -81,6 +81,10 @@ def main():
                     assert page.locator('#pieceSet').is_visible()
                     page.locator('#boardSet').select_option('blue')
                     assert page.locator('html').get_attribute('data-board-theme')=='blue'
+                    # Test blue as an optional palette, then restore the actual default
+                    # before the animated board demonstration and review tests.
+                    page.locator('#boardSet').select_option('sage')
+                    expect(page.locator('html')).to_have_attribute('data-board-theme','sage')
                     page.locator('#doneSettings').click()
                     assert not page.locator('#appearancePanel').is_visible()
                     assert page.locator('#heroBoard .square').count()==64
